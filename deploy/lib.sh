@@ -43,6 +43,12 @@ ost_fetch_image() {
     if [[ "$image" != build ]] && "$ENGINE" pull -q "$image" >/dev/null 2>&1; then
         printf '%s' "$image"; return 0
     fi
+    # The nightly timer sets OST_NO_BUILD=1: on a small host a Rust build takes
+    # most of an hour and starves everything else, so it only ever pulls.
+    if [[ -n "${OST_NO_BUILD:-}" ]]; then
+        ost_log "couldn't pull $image; not building here (OST_NO_BUILD)" >&2
+        return 1
+    fi
     ost_log "building the image from this checkout (several minutes)" >&2
     "$ENGINE" build -q -t localhost/openscreentime-server:build -f Containerfile . >&2 || return 1
     printf '%s' localhost/openscreentime-server:build

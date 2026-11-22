@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # OpenScreenTime — first-time setup of the server on this machine.
 #
-#   deploy/setup.sh --domain ost.example.com [--port 8080] [--bind 127.0.0.1] [--auto-update]
+#   deploy/setup.sh --domain ost.example.com [--port 8080] [--bind 127.0.0.1] [--auto-update] [--image REF]
 #
 # Writes .env (the public address and a one-time setup code), gets the image
 # (pulled, or built here), starts it, and installs systemd units: start at
-# boot and a nightly backup (plus a daily deploy/update.sh with --auto-update).
+# boot and a nightly backup (plus a daily deploy/update.sh with --auto-update,
+# which only ever pulls the published image — it never builds on this host).
+# --image uses an image already on this machine (e.g. loaded by push-image.sh).
 # Your reverse proxy terminates TLS and forwards to the port. Safe to re-run:
 # an existing .env is kept. Rootless Podman: run as the user who owns it.
 set -euo pipefail
@@ -13,13 +15,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=deploy/lib.sh
 source deploy/lib.sh
 
-domain="" port=8080 bind="" auto_update=0
+domain="" port=8080 bind="" auto_update=0 given_image=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --domain) domain="${2:?}"; shift 2 ;;
         --port) port="${2:?}"; shift 2 ;;
         --bind) bind="${2:?}"; shift 2 ;;
         --auto-update) auto_update=1; shift ;;
+        --image) given_image="${2:?}"; shift 2 ;;
         *) sed -n '2,10p' "$0"; exit 2 ;;
     esac
 done
@@ -41,7 +44,8 @@ ENV
 fi
 
 ost_detect_engine
-image="$(ost_fetch_image)" || ost_die "could not get an image."
+if [[ -n "$given_image" ]]; then image="$given_image"
+else image="$(ost_fetch_image)" || ost_die "could not get an image."; fi
 "$ENGINE" tag "$image" "$OST_IMAGE_CURRENT"
 ost_recreate
 ost_wait_healthy 120 || ost_die "the server didn't come up — see: $ENGINE logs $OST_SERVER"
@@ -63,7 +67,7 @@ unit openscreentime "OpenScreenTime server" "$(pwd)/deploy/start.sh"
 unit openscreentime-backup "OpenScreenTime nightly backup" "$(pwd)/deploy/backup.sh" "*-*-* 03:15"
 timers=(openscreentime-backup.timer)
 if [[ $auto_update == 1 ]]; then
-    unit openscreentime-update "OpenScreenTime update" "$(pwd)/deploy/update.sh" "*-*-* 04:30"
+    unit openscreentime-update "OpenScreenTime update" "/usr/bin/env OST_NO_BUILD=1 $(pwd)/deploy/update.sh" "*-*-* 04:30"
     timers+=(openscreentime-update.timer)
 fi
 "${ctl[@]}" daemon-reload
