@@ -1,0 +1,45 @@
+/* ============================================================================
+   FOCUSED PAGES — pair, approve, invite and the recovery codes: the sign-in
+   box, a little wider where a list needs it, made for a phone first.
+   ========================================================================== */
+.signin-box.signin-wide { max-width: 520px; }
+.signin-code .field { font-family: var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
+
+.qr { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: var(--r-sm); box-shadow: var(--shadow-1); }
+.uc-app { align-items: stretch; }
+.rc-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.rc-actions .btn-primary { flex: 1 1 10rem; }
+
+/* Approve: one big yes, one no. */
+.approve-note { margin: 0; font-size: 1.0625rem; font-style: italic; color: var(--ink-2); }
+.approve-minutes .pill { min-height: 44px; padding: 0 16px; font-size: 1rem; }
+.approve-done {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.approve-done[data-yes="true"] { background: var(--brand-tint); color: var(--brand-ink); }
+
+/* Pair: each login of the computer, and whose it is. */
+.pair-logins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pair-login {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.pair-login > .ic { color: var(--ink-3); }
+.pair-who { min-width: 0; overflow-wrap: anywhere; }
+.pair-who code { margin-left: 4px; font-size: 0.8125rem; color: var(--ink-3); }
+.pair-login > .field, .pair-login > .pair-new, .pair-login > .pair-admin { grid-column: 1 / -1; }
+.pair-login[data-admin="true"] { background: var(--surface-2); color: var(--ink-3); }
+.pair-admin { font-size: 0.84375rem; color: var(--ink-3); }
+[data-admin="true"] .cmp-who-login { color: var(--ink-3); }

@@ -1,58 +1,34 @@
-# OpenScreenTime — Web Control Center
+# OpenScreenTime — the console
 
-The admin web app for **OpenScreenTime**, a zero-trust device-management platform.
-Nothing-style monochrome UI: dot-grid texture, hairlines, mono uppercase labels,
-oversized dot-numerals, and one restrained accent (Nothing red).
-
-Stack: **Bun · Vite · React · TypeScript (strict) · Tailwind · WebAuthn passkeys.**
-
-## Quick start
+The parents' web console and the kid's page, served by the server from
+`OST_WEB_DIR`. React 18 · Vite · Tailwind · TypeScript (strict) · Bun.
+The look is the brand board's (`../brand/board.html`): tokens in
+`src/theme.css`, icons only from `../brand/icons`.
 
 ```bash
 bun install
-bun run dev      # http://localhost:5173, proxies /api and /agent → :8080
-bun run build    # tsc -b && vite build
-bun run preview  # serve the production build
+bun run dev     # http://localhost:5173, proxies /api and /agent to :8080
+bun run check   # tsc + bun test
+bun run build   # → dist/
 ```
 
-The dev server proxies `/api` and `/agent` to the Rust server on `:8080`
-(see `../docs/DEVELOPMENT.md`). **No backend required for design review** — every
-read degrades gracefully to bundled sample data (`src/mock.ts`) when the API is
-unreachable, and a "MOCK DATA" badge appears in the rail. Force it with
-`VITE_USE_MOCK=1`; disable the fallback with `VITE_USE_MOCK=0`.
+There is no mock mode: run the server (`cd ../server && cargo run`) and point
+the dev server at it. `docs/API.md` is the contract; `src/types.ts` mirrors it
+(and `Rules` mirrors `rules/src/lib.rs`).
 
-## Design system (`src/theme.css`)
+## Pages (`src/pages/`, path routes)
 
-All tokens from `docs/DESIGN.md` are CSS variables under `:root[data-theme]`.
-**Dark is default; light mirrors it.** Tailwind colors (`tailwind.config.js`) map
-to those variables, so theming swaps variables, not utility classes. The
-dot-matrix look is achieved without remote fonts: monospace stack
-(`ui-monospace, "Space Mono", monospace`) with wide tracking (`.dot`, `.wordmark`,
-`.label`) plus a `radial-gradient` dot-grid (`.dotgrid`) and glowing LEDs.
+| Path | Who | What |
+|---|---|---|
+| `/login` | anyone | passkey sign-in, first run (`/#setup=…`), "Lost your passkey?" |
+| `/` | parent | the family: rings, asks, Pause everything, add a person |
+| `/child/:id`, `/child/:id/rules` | parent | a person's today, and their `Rules` |
+| `/computers` | parent | computers, who's who, unlock codes, adding one |
+| `/settings` | parent | passkeys, recovery codes, invite a parent, sign out |
+| `/pair/:code` | parent | claim a computer that ran `sudo ost pair` |
+| `/approve/:id` | parent | yes / no to an ask (made for a phone) |
+| `/invite/:token` | invited parent | make a passkey and join |
+| `/kid#t=…` | kid token | the kid's own page: ring, time left, ask for more |
 
-## Components (`src/components/`)
-
-`StatusLed` · `Panel` (dot-grid option) · `Stat` (oversized dot-numeral) ·
-`DeviceCard` · `PolicyEditor` · `PasskeyButton` · `Toggle` · `TextInput` /
-`Select` · `TagInput` · `TimeRange` · `Button` (primary mono-outline + danger
-red) · `EventFeed` (severity LEDs) · `Modal` · `LockOverlay` (agent-GUI preview).
-
-## Pages (`src/pages/`, React Router)
-
-- **Login** — dot wordmark, single `PasskeyButton`, register/first-admin toggle,
-  agent-GUI lock preview.
-- **Devices** — device-count `Stat`, `DeviceCard` grid, lock/unlock quick actions,
-  add-device → enroll token, LAN Discovery panel with per-host enroll.
-- **Device detail** — identity, per-user profile assignment, recent `EventFeed`,
-  tamper-level toggle with the Level-3 confirm + recovery procedure (`TAMPER.md`).
-- **Profiles** — kids/teen/default presets + custom, full `PolicyEditor`,
-  duplicate/delete/save.
-- **Events** — filterable audit feed (device/type/severity + payload search).
-- **Settings** — admin identity, passkey list + add, theme, logout.
-
-## API & types
-
-`src/types.ts` mirrors the `docs/API.md` Policy and `docs/DATA_MODEL.md` entities
-exactly (keep in sync with the Rust serde shapes). `src/api.ts` is the typed
-client — session-cookie auth via `credentials: "include"`, WebAuthn ceremonies via
-`@simplewebauthn/browser`, and the graceful mock fallback for reads.
+`lib/schedule.ts` is held to `../rules/tests/vectors.json`, the same vectors
+the rules crate tests.

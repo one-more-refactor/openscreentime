@@ -1,7 +1,7 @@
 // ============================================================================
 // PAUSE EVERYTHING — the one control that stops every screen in the house.
 //
-// Three deliberate decisions:
+// Two deliberate decisions:
 //
 // 1. **Hold, don't tap.** Pausing the whole house mid-sentence is not an
 //    action to fire on a stray click. A bar fills along the card while you
@@ -10,17 +10,11 @@
 //    (A bar, not a ring: the ring only ever means time used today.)
 //    Resuming is a plain tap: undoing a pause needs no ceremony.
 //
-// 2. **It reports what actually happened.** Pausing N computers is N commands
-//    that can individually fail. One that is offline gets the command queued,
-//    not applied — and the copy says so, instead of claiming the house is
-//    paused when one laptop never got the message.
-//
-// 3. **It can be undone** from the note that reports it.
+// 2. **It reports what actually happened**, and can be undone from the note.
+//    A pause reaches each computer on its next sync (within 15 seconds).
 // ============================================================================
 import { useCallback, useEffect, useRef, useState } from "react";
-import { STEP_UP_REQUIRED, type Device } from "../types";
-import { ApiError, lockDevice, unlockDevice } from "../api";
-import { useConfirm, StepUpCancelled } from "../lib/confirm";
+import * as api from "../api";
 import { useToast } from "../lib/toast";
 import { Icon } from "./Icon";
 
@@ -28,7 +22,8 @@ import { Icon } from "./Icon";
 const HOLD_MS = 600;
 
 interface Props {
-  devices: Device[];
+  /** Everyone it pauses (person ids). */
+  people: string[];
   allPaused: boolean;
   /** Drives the calm settle across the family grid. */
   onSweep: (sweeping: boolean) => void;
@@ -37,10 +32,7 @@ interface Props {
 
 type Phase = "idle" | "holding" | "working";
 
-const computers = (n: number) => `${n} ${n === 1 ? "computer" : "computers"}`;
-
-export function PauseEverything({ devices, allPaused, onSweep, onDone }: Props) {
-  const { guard } = useConfirm();
+export function PauseEverything({ people, allPaused, onSweep, onDone }: Props) {
   const { toast } = useToast();
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState(0);
@@ -63,59 +55,24 @@ export function PauseEverything({ devices, allPaused, onSweep, onDone }: Props) 
       setPhase("working");
       if (pause) onSweep(true);
       try {
-        const results = await guard(async () => {
-          const settled = await Promise.allSettled(
-            devices.map((d) => (pause ? lockDevice(d.id) : unlockDevice(d.id))),
-          );
-          // allSettled would swallow the server's "prove it's you" — rethrow
-          // it so guard() can ask once and re-run the whole batch (pausing is
-          // idempotent, so the retry is safe).
-          const ask = settled.find(
-            (r): r is PromiseRejectedResult =>
-              r.status === "rejected" &&
-              r.reason instanceof ApiError &&
-              r.reason.code === STEP_UP_REQUIRED,
-          );
-          if (ask) throw ask.reason;
-          return settled;
-        });
-
+        const results = await Promise.allSettled(people.map((id) => api.pause(id, pause)));
         const failed = results.filter((r) => r.status === "rejected").length;
-        // `delivered: false` means the command is queued for a computer that
-        // is not connected right now — true when it next checks in, not now.
-        const queued = results.filter((r) => r.status === "fulfilled" && !r.value.delivered).length;
         const undo = { label: "Undo", run: () => runRef.current(!pause) };
-
         if (failed === results.length) {
-          toast(pause ? "Couldn't pause anything. Try again." : "Couldn't resume. Try again.", "crit");
+          toast(pause ? "Couldn't pause anyone. Try again." : "Couldn't resume. Try again.", "crit");
         } else if (failed > 0) {
-          toast(
-            `${results.length - failed} of ${results.length} ${pause ? "paused" : "resumed"} — ${failed} failed.`,
-            "warn",
-          );
-        } else if (queued > 0) {
-          toast(
-            pause
-              ? `Paused. ${computers(queued)} ${queued === 1 ? "is" : "are"} offline and will pause when back online.`
-              : `Resumed. ${computers(queued)} offline will follow when back online.`,
-            "warn",
-            undo,
-          );
+          toast(`${results.length - failed} of ${results.length} ${pause ? "paused" : "resumed"} — ${failed} failed.`, "warn");
         } else {
           toast(pause ? "Every screen is paused." : "Everyone is back on.", "ok", undo);
         }
         await onDone();
-      } catch (e) {
-        if (!(e instanceof StepUpCancelled)) {
-          toast(e instanceof Error ? e.message : "That didn't work.", "crit");
-        }
       } finally {
         setTimeout(() => onSweep(false), 520);
         setProgress(0);
         setPhase("idle");
       }
     },
-    [devices, guard, onDone, onSweep, toast],
+    [people, onDone, onSweep, toast],
   );
   runRef.current = run;
 
@@ -159,7 +116,7 @@ export function PauseEverything({ devices, allPaused, onSweep, onDone }: Props) 
     ? "Every screen in the house is paused. Tap to resume."
     : phase === "holding"
       ? "Keep holding…"
-      : `Stops all ${computers(devices.length)} at once. Press and hold to pause.`;
+      : `Stops everyone's screens at once. Press and hold to pause.`;
 
   return (
     <div className="pause card" data-paused={allPaused} data-phase={phase}>

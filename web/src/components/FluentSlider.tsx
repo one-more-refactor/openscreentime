@@ -1,7 +1,7 @@
 // ============================================================================
 // FluentSlider — a range input with a filled track and a live value readout.
 // The value moves with the drag; the change is committed once, on release,
-// so a slide across the scale is one step-up + one save, not forty.
+// so a slide across the scale is one save, not forty.
 // ============================================================================
 import { useEffect, useState } from "react";
 

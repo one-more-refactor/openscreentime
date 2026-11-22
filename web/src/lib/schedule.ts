@@ -1,11 +1,11 @@
 // ============================================================================
 // Allowed hours and bedtime — what a window MEANS, in the editor's words.
 //
-// The meaning itself lives in one place, the policy crate's rules function
-// (policy/src/rules.rs), which the agent enforces with and the server
+// The meaning itself lives in one place, the rules crate's rules function
+// (rules/src/time.rs), which the agent enforces with and the server
 // validates with. This file only mirrors the parts the editor needs to say
 // things before saving, and is held to the same shared test vectors
-// (policy/tests/schedule-vectors.json):
+// (rules/tests/vectors.json):
 //
 //   * a day with no window is "any time" — unrestricted;
 //   * an end of 00:00 is midnight, and 00:00 – 00:00 is all day;
@@ -14,7 +14,8 @@
 //   * a bedtime covering the whole day is refused too.
 //
 // The console never computes "time left" itself: the server sends it
-// (`left_minutes`, and `rules` for when screens actually stop).
+// (`left_minutes`, and `rules` for when screens actually stop). Also here:
+// tidying a typed site name the way `rules::is_domain` will accept it.
 // ============================================================================
 
 /** "HH:MM" → minutes after midnight, or null when unreadable. */
@@ -62,4 +63,21 @@ export function describeWindow(start: string, end: string): string {
   if (sp[1] === 1440) return `${start} – midnight`;
   if (sp[1] < sp[0]) return `${start} – ${end} (next day)`;
   return `${start} – ${end}`;
+}
+
+/** "https://www.Reddit.com/r/x" → "www.reddit.com"; or why it isn't a site.
+ * Only letters, digits, "-" and "." with a dot — what `/etc/hosts` can take. */
+export function normalizeSite(raw: string): { site: string } | { problem: string } {
+  const d = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
+    .replace(/[/?#].*$/, "")
+    .replace(/:\d+$/, "")
+    .replace(/^\.+|\.+$/g, "");
+  if (!d) return { problem: "Type a site, like reddit.com." };
+  if (d.length > 253 || !d.includes(".") || !/^[a-z0-9.-]+$/.test(d)) {
+    return { problem: `${raw.trim()} isn't a site name — try something like reddit.com.` };
+  }
+  return { site: d };
 }

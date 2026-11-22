@@ -38,23 +38,12 @@
 .cmp-meta { margin: 0; font-size: 0.8125rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmp-hd > .tag { align-self: flex-start; margin-top: 2px; }
 
-.cmp-line { margin: 0; font-size: 0.90625rem; color: var(--ink-2); }
-.cmp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.cmp-install { display: flex; flex-direction: column; gap: 10px; }
 
 .cmp-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.cmp-away { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-.cmp-away .meta { margin-right: 4px; }
 
 .cmp-rename { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cmp-rename .fieldset { flex: 1; min-width: 10rem; }
 
-.cmp-details { border-top: 1px solid var(--line); padding-top: 4px; }
-.cmp-details-body { display: flex; flex-direction: column; gap: 14px; padding: 6px 0 8px; }
-.cmp-facts { margin: 0; display: grid; gap: 4px; }
-.cmp-facts > div { display: flex; justify-content: space-between; gap: 12px; font-size: 0.84375rem; }
-.cmp-facts dt { color: var(--ink-3); }
-.cmp-facts dd { margin: 0; color: var(--ink-2); text-align: right; overflow-wrap: anywhere; }
 .cmp-manage { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .cmp-who { display: flex; flex-direction: column; gap: 8px; }
@@ -75,10 +64,4 @@
 }
 .cmps-empty p { margin: 0; max-width: 28rem; }
 
-/* A computer that can't apply all of its rules (no website filter, say). */
-.cmp-degraded { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; }
-.cmp-degraded > .ic { flex: none; margin-top: 2px; }
 
-/* The computer's own moments (a pause, a gap, a lost connection). */
-.moments-bare { display: flex; flex-direction: column; gap: 8px; }
-.moments-bare .wt-h { margin: 0; }

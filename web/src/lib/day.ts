@@ -92,7 +92,8 @@ export function unlockedUntil(r: RulesVerdict | null | undefined, now = new Date
   const ov = Date.parse(r.override_until);
   const stop = Date.parse(r.stop_at);
   if (Number.isNaN(ov) || Number.isNaN(stop) || ov <= now.getTime()) return null;
-  return Math.abs(stop - ov) < 60_000 ? whenLabel(r.override_until, now) : null;
+  // Read the time off stop_at: it carries the computer's offset, override_until is UTC.
+  return Math.abs(stop - ov) < 60_000 ? whenLabel(r.stop_at, now) : null;
 }
 
 /** How close a stop has to be for a page to follow each minute closely. */

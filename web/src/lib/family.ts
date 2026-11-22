@@ -1,63 +1,32 @@
 // ============================================================================
-// The family, fetched once.
+// The family, fetched once (`GET /api/family`) and shared: the rail and the
+// page subscribe to one store, so there is one fetch and one truth.
 //
-// This used to assemble itself in the browser: list devices, list profiles,
-// then one request per device for its users, then the pending asks. Worse, the
-// hook had no shared state — the navigation rail and the page each mounted it,
-// so a three-device family paid a dozen round trips *twice* on every single
-// navigation, and the two copies could briefly disagree about who was over
-// their limit.
-//
-// Now the server answers all of it at `GET /api/family` in a fixed number of
-// queries, and this module is a single store every view subscribes to: one
-// fetch, one truth, no matter how many components are watching.
-//
-// While anyone is watching, it refreshes itself quietly — every 20 seconds,
-// every 4 while a pause is still on its way to a computer, every 5 while
-// someone's screen stops within five minutes — so a new request for time
-// appears, "Pausing…" becomes "Paused" and "1 min left" becomes "Time's up"
-// without navigating (the computer reports its minutes every 30 s). A
-// hidden tab doesn't poll; coming back to it refreshes at once. A failed
-// refresh keeps the last good snapshot on screen.
+// While anyone watches it refreshes quietly — every 20 s, every 5 s while
+// someone's screen stops within five minutes — so a new ask and "1 min left"
+// → "Time's up" arrive without navigating. A hidden tab doesn't poll; a
+// failed refresh keeps the last good snapshot on screen.
 // ============================================================================
 import { useEffect, useState } from "react";
 import * as api from "../api";
-import type { Device, EarnRequest, FamilyChild, Profile } from "../types";
+import type { Ask, Device, FamilyChild, StopReason } from "../types";
 import { stopIsNear } from "./day";
 
 export type { FamilyChild } from "../types";
 
-/** Time left — the server's number: minutes until their screen stops, the
- *  same verdict their computer shows (an unlock code's or a grant's time
- *  included). Without one (an old server), limit + earned − used. */
+/** Minutes until their screen stops — the server's number, the computer's verdict. */
 export function minutesLeft(c: FamilyChild): number | null {
   if (c.limit_minutes === null) return null;
-  if (typeof c.left_minutes === "number") return Math.max(0, c.left_minutes);
-  return Math.max(0, c.limit_minutes + c.earned_minutes - c.used_minutes);
+  return Math.max(0, c.left_minutes ?? c.limit_minutes - c.used_minutes);
 }
 
-/** Why someone's screen is stopped right now. */
-export type StopKind = "limit" | "bedtime" | "outside_hours" | "paused";
-
-/** The verdict's own reason for a stop — so a bedtime never reads as "Time's
- * up" — or null while they may use the screen. */
-export function stoppedBy(c: FamilyChild): StopKind | null {
-  const r = c.rules;
-  if (r && !r.allowed) return r.reason ?? "limit";
-  // An older server without a verdict: out of minutes is all it can say.
-  if (!r && minutesLeft(c) === 0) return "limit";
-  return null;
+/** Why their screen is stopped right now, or null while it may be on. */
+export function stoppedBy(c: FamilyChild): StopReason | null {
+  if (c.paused) return "paused";
+  return c.rules && !c.rules.allowed ? (c.rules.reason ?? "limit") : null;
 }
 
-/** Total minutes available today: the limit plus anything earned on top. */
-export function minutesTotal(c: FamilyChild): number | null {
-  if (c.limit_minutes === null) return null;
-  return c.limit_minutes + c.earned_minutes;
-}
-
-/** What the ring fills toward: time used plus time left — so the ring and the
- *  number agree, and an override running past the limit is time, not a full
- *  red ring. Null = no limit (the empty track). */
+/** What the ring fills toward: used + left, so ring and number agree. Null = no limit. */
 export function ringTarget(used: number, left: number | null): number | null {
   return left === null ? null : used + left;
 }
@@ -65,79 +34,36 @@ export function ringTarget(used: number, left: number | null): number | null {
 export interface FamilyState {
   devices: Device[] | null;
   children: FamilyChild[];
-  profiles: Profile[];
-  requests: EarnRequest[];
+  requests: Ask[];
   error: string | null;
-  /** True until the first successful load — drives skeletons, not spinners. */
   loading: boolean;
-  /** A refresh is in flight over data already on screen. Show a hairline, not
-   *  a blank page: replacing good content with a spinner reads as slower. */
-  refreshing: boolean;
 }
 
-const EMPTY: FamilyState = {
-  devices: null,
-  children: [],
-  profiles: [],
-  requests: [],
-  error: null,
-  loading: true,
-  refreshing: false,
-};
-
-// ---- the store -------------------------------------------------------------
+const EMPTY: FamilyState = { devices: null, children: [], requests: [], error: null, loading: true };
 
 let state: FamilyState = EMPTY;
 const listeners = new Set<(s: FamilyState) => void>();
-/** In-flight request, so N mounting components cause exactly one fetch. */
 let inflight: Promise<void> | null = null;
-
-const POLL_MS = 20_000;
-/** While a pause or resume is still on its way to a computer. */
-const PENDING_POLL_MS = 4_000;
-/** While someone's screen stops within five minutes: each minute the computer
- * reports shows here within seconds, not up to twenty. */
-const NEAR_STOP_POLL_MS = 5_000;
-
-/** How long until the next quiet refresh of what's on screen. */
-export function pollDelay(s: Pick<FamilyState, "devices" | "children">, now = Date.now()): number {
-  if (s.devices?.some((d) => d.lock_pending)) return PENDING_POLL_MS;
-  if (s.children.some((c) => !c.locked && stopIsNear(c.rules, now))) return NEAR_STOP_POLL_MS;
-  return POLL_MS;
-}
-
 let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** How long until the next quiet refresh. */
+export function pollDelay(children: FamilyChild[], now = Date.now()): number {
+  return children.some((c) => !c.paused && stopIsNear(c.rules, now)) ? 5_000 : 20_000;
+}
 
 function emit(next: Partial<FamilyState>) {
   state = { ...state, ...next };
   for (const l of listeners) l(state);
 }
 
-/** Fetch the family. `quiet` refreshes (the ambient poll) show no hairline. */
-async function load(quiet = false): Promise<void> {
-  // Coalesce: the rail and the page mount in the same tick.
+async function load(): Promise<void> {
   if (inflight) return inflight;
-  if (!quiet) emit(state.devices ? { refreshing: true } : { loading: true });
   inflight = (async () => {
     try {
       const f = await api.getFamily();
-      emit({
-        devices: f.devices,
-        children: f.children,
-        profiles: f.profiles,
-        requests: f.requests,
-        error: null,
-        loading: false,
-        refreshing: false,
-      });
+      emit({ devices: f.devices, children: f.children, requests: f.requests, error: null, loading: false });
     } catch (e) {
-      // A failed refresh keeps the last good snapshot on screen — a transient
-      // network blip must not blank out a parent's dashboard.
-      emit({
-        error: e instanceof Error ? e.message : "Could not load the family",
-        loading: false,
-        refreshing: false,
-      });
+      emit({ error: e instanceof Error ? e.message : "Couldn't load the family", loading: false });
     } finally {
       inflight = null;
       schedule();
@@ -146,35 +72,30 @@ async function load(quiet = false): Promise<void> {
   return inflight;
 }
 
-function hidden(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
-}
+const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
-/** The next ambient refresh — only while someone is watching. */
 function schedule() {
   if (timer) clearTimeout(timer);
   timer = null;
   if (listeners.size === 0) return;
   timer = setTimeout(() => {
     timer = null;
-    if (hidden()) return; // picked up again on visibilitychange
-    void load(true);
-  }, pollDelay(state));
+    if (!hidden()) void load();
+  }, pollDelay(state.children));
 }
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (!hidden() && listeners.size > 0 && state.devices && !inflight) void load(true);
+    if (!hidden() && listeners.size > 0 && !inflight) void load();
   });
 }
 
-/** Mutations anywhere (a granted quarter-hour, a pause) announce themselves
- *  here, and every subscribed view updates from one refetch. */
+/** A change anywhere (a grant, a pause) refreshes every view at once. */
 export function familyChanged(): void {
   void load();
 }
 
-/** Drop everything on sign-out so the next account never sees a stale family. */
+/** Drop everything on sign-out. */
 export function resetFamily(): void {
   if (timer) clearTimeout(timer);
   timer = null;
@@ -185,10 +106,8 @@ export function resetFamily(): void {
 
 export function useFamily(): FamilyState & { reload: () => Promise<void> } {
   const [local, setLocal] = useState<FamilyState>(state);
-
   useEffect(() => {
     listeners.add(setLocal);
-    // Fetch on first subscriber, or when a previous load failed outright.
     if (!state.devices && !inflight) void load();
     else {
       setLocal(state);
@@ -202,6 +121,5 @@ export function useFamily(): FamilyState & { reload: () => Promise<void> } {
       }
     };
   }, []);
-
-  return { ...local, reload: () => load() };
+  return { ...local, reload: load };
 }

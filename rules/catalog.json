@@ -1,0 +1,778 @@
+{
+  "_comment": "The built-in app and category catalog. Domains are blocked with all their subdomains. processes = exact executable names (comm, first 15 bytes) of a real native Linux client, never generic ones like java. flatpaks = Flatpak app ids. A category includes every app filed under it.",
+  "apps": [
+    {
+      "category": "video_streaming",
+      "domains": [
+        "youtube.com",
+        "youtu.be",
+        "googlevideo.com",
+        "ytimg.com",
+        "youtube-nocookie.com",
+        "youtubei.googleapis.com",
+        "yt3.ggpht.com",
+        "youtubekids.com"
+      ],
+      "id": "youtube",
+      "name": "YouTube",
+      "processes": [
+        "freetube",
+        "yt-dlp"
+      ],
+      "flatpaks": []
+    },
+    {
+      "category": "social",
+      "domains": [
+        "tiktok.com",
+        "tiktokcdn.com",
+        "tiktokv.com",
+        "tiktokcdn-us.com",
+        "musical.ly",
+        "byteoversea.com",
+        "ibytedtos.com",
+        "tiktokv.us"
+      ],
+      "id": "tiktok",
+      "name": "TikTok",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "social",
+      "domains": [
+        "instagram.com",
+        "cdninstagram.com",
+        "ig.me"
+      ],
+      "id": "instagram",
+      "name": "Instagram",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "social",
+      "domains": [
+        "snapchat.com",
+        "sc-cdn.net",
+        "snap.com",
+        "snapkit.com",
+        "sc-gw.com"
+      ],
+      "id": "snapchat",
+      "name": "Snapchat",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "social",
+      "domains": [
+        "facebook.com",
+        "fb.com",
+        "fbcdn.net",
+        "facebook.net",
+        "fbsbx.com"
+      ],
+      "id": "facebook",
+      "name": "Facebook",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "social",
+      "domains": [
+        "x.com",
+        "twitter.com",
+        "twimg.com",
+        "t.co"
+      ],
+      "id": "x",
+      "name": "X (Twitter)",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "social",
+      "domains": [
+        "reddit.com",
+        "redd.it",
+        "redditmedia.com",
+        "redditstatic.com"
+      ],
+      "id": "reddit",
+      "name": "Reddit",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "social",
+      "domains": [
+        "pinterest.com",
+        "pinterest.de",
+        "pinimg.com"
+      ],
+      "id": "pinterest",
+      "name": "Pinterest",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "messaging",
+      "domains": [
+        "discord.com",
+        "discord.gg",
+        "discordapp.com",
+        "discordapp.net",
+        "discord.media",
+        "discord.dev"
+      ],
+      "id": "discord",
+      "name": "Discord",
+      "processes": [
+        "Discord",
+        "discord",
+        "DiscordCanary",
+        "vesktop",
+        "armcord",
+        "webcord"
+      ],
+      "flatpaks": [
+        "com.discordapp.Discord"
+      ]
+    },
+    {
+      "category": "messaging",
+      "domains": [
+        "whatsapp.com",
+        "whatsapp.net",
+        "wa.me"
+      ],
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "processes": [
+        "whatsapp-for-linux",
+        "whatsie",
+        "zapzap"
+      ],
+      "flatpaks": [
+        "io.github.mimbrero.WhatsAppDesktop"
+      ]
+    },
+    {
+      "category": "messaging",
+      "domains": [
+        "telegram.org",
+        "t.me",
+        "telegram.me",
+        "telesco.pe",
+        "tdesktop.com"
+      ],
+      "id": "telegram",
+      "name": "Telegram",
+      "processes": [
+        "telegram-desktop",
+        "Telegram"
+      ],
+      "flatpaks": [
+        "org.telegram.desktop"
+      ]
+    },
+    {
+      "category": "messaging",
+      "domains": [
+        "signal.org",
+        "whispersystems.org"
+      ],
+      "id": "signal",
+      "name": "Signal",
+      "processes": [
+        "signal-desktop"
+      ],
+      "flatpaks": [
+        "org.signal.Signal"
+      ]
+    },
+    {
+      "category": "messaging",
+      "domains": [
+        "messenger.com"
+      ],
+      "id": "messenger",
+      "name": "Messenger",
+      "processes": [
+        "caprine"
+      ],
+      "flatpaks": []
+    },
+    {
+      "category": "messaging",
+      "domains": [
+        "omegle.com",
+        "chatroulette.com",
+        "ome.tv",
+        "emeraldchat.com",
+        "monkey.app",
+        "chathub.cam",
+        "shagle.com"
+      ],
+      "id": "omegle",
+      "name": "Omegle & stranger chat",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "video_streaming",
+      "domains": [
+        "twitch.tv",
+        "ttvnw.net",
+        "jtvnw.net",
+        "twitchcdn.net",
+        "twitchsvc.net"
+      ],
+      "id": "twitch",
+      "name": "Twitch",
+      "processes": [
+        "streamlink"
+      ],
+      "flatpaks": []
+    },
+    {
+      "category": "video_streaming",
+      "domains": [
+        "netflix.com",
+        "nflxvideo.net",
+        "nflximg.net",
+        "nflxext.com",
+        "nflxso.net"
+      ],
+      "id": "netflix",
+      "name": "Netflix",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "video_streaming",
+      "domains": [
+        "disneyplus.com",
+        "disney-plus.net",
+        "dssott.com",
+        "bamgrid.com",
+        "disneystreaming.com"
+      ],
+      "id": "disney_plus",
+      "name": "Disney+",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "video_streaming",
+      "domains": [
+        "primevideo.com",
+        "aiv-cdn.net",
+        "aiv-delivery.net",
+        "amazonvideo.com"
+      ],
+      "id": "prime_video",
+      "name": "Prime Video",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "video_streaming",
+      "domains": [
+        "spotify.com",
+        "scdn.co",
+        "spotifycdn.com",
+        "spotifycdn.net"
+      ],
+      "id": "spotify",
+      "name": "Spotify",
+      "processes": [
+        "spotify"
+      ],
+      "flatpaks": [
+        "com.spotify.Client"
+      ]
+    },
+    {
+      "category": "games",
+      "domains": [
+        "roblox.com",
+        "rbxcdn.com",
+        "rbx.com",
+        "robloxlabs.com"
+      ],
+      "id": "roblox",
+      "name": "Roblox",
+      "processes": [
+        "sober",
+        "vinegar",
+        "RobloxPlayerBeta"
+      ],
+      "flatpaks": [
+        "org.vinegarhq.Sober"
+      ]
+    },
+    {
+      "category": "games",
+      "domains": [
+        "epicgames.com",
+        "fortnite.com",
+        "epicgames.dev",
+        "unrealengine.com",
+        "ol.epicgames.com"
+      ],
+      "id": "fortnite",
+      "name": "Fortnite / Epic",
+      "processes": [
+        "heroic",
+        "legendary"
+      ],
+      "flatpaks": []
+    },
+    {
+      "category": "games",
+      "domains": [
+        "minecraft.net",
+        "mojang.com",
+        "minecraftservices.com",
+        "minecraft-services.net",
+        "hypixel.net",
+        "curseforge.com",
+        "modrinth.com"
+      ],
+      "id": "minecraft",
+      "name": "Minecraft",
+      "processes": [
+        "minecraft-launcher",
+        "prismlauncher",
+        "PrismLauncher",
+        "polymc",
+        "multimc",
+        "atlauncher",
+        "ATLauncher",
+        "tlauncher"
+      ],
+      "flatpaks": [
+        "com.mojang.Minecraft"
+      ]
+    },
+    {
+      "category": "games",
+      "domains": [
+        "steampowered.com",
+        "steamcommunity.com",
+        "steamstatic.com",
+        "steamcontent.com",
+        "steamusercontent.com",
+        "steamserver.net",
+        "steam-chat.com",
+        "valvesoftware.com"
+      ],
+      "id": "steam",
+      "name": "Steam",
+      "processes": [
+        "steam",
+        "steamwebhelper",
+        "steam.sh"
+      ],
+      "flatpaks": [
+        "com.valvesoftware.Steam"
+      ]
+    },
+    {
+      "category": "games",
+      "domains": [
+        "riotgames.com",
+        "leagueoflegends.com",
+        "valorant.com",
+        "riotcdn.net",
+        "rdatasrv.net"
+      ],
+      "id": "riot",
+      "name": "League / Valorant",
+      "processes": [
+        "LeagueClient",
+        "RiotClientServi",
+        "RiotClientUx",
+        "VALORANT"
+      ],
+      "flatpaks": []
+    },
+    {
+      "category": "games",
+      "domains": [
+        "ea.com",
+        "origin.com",
+        "eaassets-a.akamaihd.net",
+        "ea.net"
+      ],
+      "id": "ea",
+      "name": "EA (FIFA, Sims)",
+      "processes": [
+        "EADesktop",
+        "Origin"
+      ],
+      "flatpaks": []
+    },
+    {
+      "category": "games",
+      "domains": [
+        "supercell.com",
+        "brawlstars.com",
+        "clashroyale.com",
+        "clashofclans.com",
+        "supercellgames.com"
+      ],
+      "id": "supercell",
+      "name": "Brawl Stars / Clash",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "games",
+      "domains": [
+        "playstation.com",
+        "playstation.net",
+        "sonyentertainmentnetwork.com",
+        "playstationnetwork.com"
+      ],
+      "id": "playstation",
+      "name": "PlayStation Network",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "games",
+      "domains": [
+        "xbox.com",
+        "xboxlive.com",
+        "xboxservices.com"
+      ],
+      "id": "xbox",
+      "name": "Xbox Live",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "games",
+      "domains": [
+        "innersloth.com",
+        "amongus.com"
+      ],
+      "id": "among_us",
+      "name": "Among Us",
+      "processes": [
+        "Among Us"
+      ],
+      "flatpaks": []
+    },
+    {
+      "category": "ai_chat",
+      "domains": [
+        "chatgpt.com",
+        "openai.com",
+        "oaistatic.com",
+        "oaiusercontent.com"
+      ],
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "ai_chat",
+      "domains": [
+        "character.ai",
+        "c.ai",
+        "characterai.io"
+      ],
+      "id": "character_ai",
+      "name": "Character.AI",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "dating",
+      "domains": [
+        "tinder.com",
+        "gotinder.com"
+      ],
+      "id": "tinder",
+      "name": "Tinder",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "dating",
+      "domains": [
+        "bumble.com",
+        "bumbcdn.com"
+      ],
+      "id": "bumble",
+      "name": "Bumble",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "shopping",
+      "domains": [
+        "amazon.com",
+        "amazon.de",
+        "amazon.co.uk",
+        "amazon.fr",
+        "amazon.it",
+        "amazon.es",
+        "media-amazon.com",
+        "amazon-adsystem.com"
+      ],
+      "id": "amazon",
+      "name": "Amazon",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "shopping",
+      "domains": [
+        "temu.com",
+        "kwcdn.com"
+      ],
+      "id": "temu",
+      "name": "Temu",
+      "processes": [],
+      "flatpaks": []
+    },
+    {
+      "category": "shopping",
+      "domains": [
+        "shein.com",
+        "shein.de",
+        "sheincorp.com",
+        "ltwebstatic.com"
+      ],
+      "id": "shein",
+      "name": "Shein",
+      "processes": [],
+      "flatpaks": []
+    }
+  ],
+  "categories": [
+    {
+      "blurb": "Feeds, stories, likes.",
+      "domains": [
+        "threads.net",
+        "tumblr.com",
+        "vk.com",
+        "bereal.com",
+        "mastodon.social",
+        "bsky.app"
+      ],
+      "id": "social",
+      "name": "Social media"
+    },
+    {
+      "blurb": "Shows, films, live streams.",
+      "domains": [
+        "dailymotion.com",
+        "vimeo.com",
+        "hulu.com",
+        "max.com",
+        "paramountplus.com",
+        "peacocktv.com",
+        "crunchyroll.com",
+        "kick.com",
+        "rumble.com",
+        "joyn.de",
+        "rtlplus.de",
+        "zdf.de",
+        "ardmediathek.de"
+      ],
+      "id": "video_streaming",
+      "name": "Video & streaming"
+    },
+    {
+      "blurb": "Game launchers, stores and servers.",
+      "domains": [
+        "itch.io",
+        "gog.com",
+        "battle.net",
+        "blizzard.com",
+        "ubisoft.com",
+        "ubi.com",
+        "nintendo.com",
+        "nintendo.net",
+        "poki.com",
+        "crazygames.com",
+        "friv.com",
+        "y8.com",
+        "miniclip.com",
+        "agar.io",
+        "slither.io",
+        "krunker.io",
+        "coolmathgames.com"
+      ],
+      "id": "games",
+      "name": "Games"
+    },
+    {
+      "blurb": "Messengers and group chats.",
+      "domains": [
+        "viber.com",
+        "line.me",
+        "wechat.com",
+        "kik.com",
+        "groupme.com",
+        "skype.com",
+        "threema.ch",
+        "element.io",
+        "matrix.org"
+      ],
+      "id": "messaging",
+      "name": "Chat & messaging"
+    },
+    {
+      "blurb": "Pornography and explicit sites.",
+      "domains": [
+        "pornhub.com",
+        "xvideos.com",
+        "xnxx.com",
+        "xhamster.com",
+        "redtube.com",
+        "youporn.com",
+        "onlyfans.com",
+        "fansly.com",
+        "chaturbate.com",
+        "stripchat.com",
+        "livejasmin.com",
+        "brazzers.com",
+        "spankbang.com",
+        "eporner.com",
+        "tnaflix.com",
+        "porn.com",
+        "rule34.xxx",
+        "e621.net",
+        "nhentai.net",
+        "hentaihaven.xxx",
+        "fapello.com",
+        "erome.com",
+        "motherless.com"
+      ],
+      "id": "adult",
+      "name": "Adult content"
+    },
+    {
+      "blurb": "Casinos, betting, loot-box sites.",
+      "domains": [
+        "bet365.com",
+        "stake.com",
+        "stake.us",
+        "roobet.com",
+        "betway.com",
+        "pokerstars.com",
+        "draftkings.com",
+        "fanduel.com",
+        "tipico.de",
+        "bwin.com",
+        "888casino.com",
+        "unibet.com",
+        "betfair.com",
+        "williamhill.com",
+        "csgoroll.com",
+        "csgoempire.com",
+        "rollbit.com",
+        "duelbits.com",
+        "gamdom.com",
+        "lottoland.com"
+      ],
+      "id": "gambling",
+      "name": "Gambling & betting"
+    },
+    {
+      "blurb": "Dating and hook-up apps.",
+      "domains": [
+        "match.com",
+        "okcupid.com",
+        "hinge.co",
+        "grindr.com",
+        "badoo.com",
+        "plentyoffish.com",
+        "pof.com",
+        "lovoo.com",
+        "parship.de",
+        "elitepartner.de",
+        "zoosk.com"
+      ],
+      "id": "dating",
+      "name": "Dating"
+    },
+    {
+      "blurb": "Online stores and marketplaces.",
+      "domains": [
+        "aliexpress.com",
+        "wish.com",
+        "etsy.com",
+        "zalando.de",
+        "zalando.com",
+        "otto.de",
+        "kleinanzeigen.de",
+        "vinted.com",
+        "vinted.de",
+        "ebay.com",
+        "ebay.de",
+        "alibaba.com"
+      ],
+      "id": "shopping",
+      "name": "Shopping"
+    },
+    {
+      "blurb": "Chatbots and AI companions.",
+      "domains": [
+        "claude.ai",
+        "anthropic.com",
+        "gemini.google.com",
+        "copilot.microsoft.com",
+        "perplexity.ai",
+        "poe.com",
+        "you.com",
+        "replika.com",
+        "janitorai.com",
+        "chai-research.com",
+        "mistral.ai",
+        "deepseek.com"
+      ],
+      "id": "ai_chat",
+      "name": "AI chatbots"
+    },
+    {
+      "blurb": "Ways around the rules, and torrent sites.",
+      "domains": [
+        "croxyproxy.com",
+        "proxysite.com",
+        "kproxy.com",
+        "hidester.com",
+        "4everproxy.com",
+        "hide.me",
+        "vpnbook.com",
+        "whoer.net",
+        "protonvpn.com",
+        "nordvpn.com",
+        "expressvpn.com",
+        "surfshark.com",
+        "windscribe.com",
+        "mullvad.net",
+        "torproject.org",
+        "thepiratebay.org",
+        "1337x.to",
+        "torrentz2.eu",
+        "rarbg.to",
+        "yts.mx",
+        "nyaa.si",
+        "fmovies.to",
+        "soap2day.to",
+        "123movies.to"
+      ],
+      "id": "proxies",
+      "name": "VPNs, proxies & piracy"
+    }
+  ]
+}

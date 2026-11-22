@@ -1,4 +1,4 @@
-// The two ways the console says time (docs/PRODUCT.md §4), plus the one
+// The two ways the console says time, plus the one
 // sentence helper. Everything a person reads goes through these.
 
 /** Server messages are lower-case fragments ("that code didn't match");

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, "rewrite/**"]
   pull_request:
     branches: [main, dev]
 
@@ -12,306 +12,66 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0          # cleaner cache, smaller artifacts
-  RUST_BACKTRACE: short
+  CARGO_INCREMENTAL: 0
 
-# An explicit `bash` runs every step with `-eo pipefail`. The default shell
-# is `bash -e` without pipefail, so `cargo test … | tee` passed whatever the
-# tests did — a failing test turned the step green.
+# `bash` runs every step with -eo pipefail, so a piped command can't hide a
+# failure.
 defaults:
   run:
     shell: bash
 
-# ─────────────────────────────────────────────────────────────
-# Jobs run in parallel; server-test needs Postgres so it has its
-# own service container. Everything else is dependency-free.
-# ─────────────────────────────────────────────────────────────
-
 jobs:
-
-  # ── 1. Policy crate ────────────────────────────────────────
-  policy:
-    name: "📜 Policy — fmt / clippy / test"
+  # The three crates are separate (no workspace): each is checked on its own.
+  rust:
+    name: "${{ matrix.crate }} — fmt / clippy / test"
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [rules, server, agent]
     defaults:
       run:
-        shell: bash
-        working-directory: policy
+        working-directory: ${{ matrix.crate }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.89"
           components: rustfmt, clippy
-
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: policy
+          workspaces: ${{ matrix.crate }}
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
 
-      - name: fmt
-        run: cargo fmt --all -- --check
-
-      - name: clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
-
-      - name: test
-        run: cargo test --all-features 2>&1 | tee /tmp/policy-test.txt
-
-      - name: "📋 Step summary"
-        if: always()
-        run: |
-          echo "## 📜 Policy crate" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          cat /tmp/policy-test.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-
-  # ── 2. Server ──────────────────────────────────────────────
-  server:
-    name: "🖥️ Server — fmt / clippy / test"
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
-        working-directory: server
-
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_USER: openscreentime
-          POSTGRES_PASSWORD: openscreentime
-          POSTGRES_DB: openscreentime
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U openscreentime -d openscreentime"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      DATABASE_URL: postgres://openscreentime:openscreentime@localhost:5432/openscreentime
-      # Every DB-backed test (tests_auth, tests_rules, ledger) makes a
-      # throwaway database from this and drops it after. Required here, so a
-      # missing URL fails the run instead of quietly skipping them.
-      OST_TEST_DATABASE_URL: postgres://openscreentime:openscreentime@localhost:5432/openscreentime
-      OST_REQUIRE_TEST_DB: "1"
-      RP_ID: localhost
-      RP_ORIGIN: http://localhost:5173
-      OST_INSECURE_COOKIES: "1"
-      RUST_LOG: "openscreentime_server=debug"
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: "1.89"
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: server
-
-      - name: Install sqlx-cli
-        run: cargo install sqlx-cli --version "^0.8" --no-default-features --features postgres --locked
-
-      - name: Run migrations
-        run: sqlx migrate run
-
-      - name: fmt
-        run: cargo fmt --all -- --check
-
-      - name: clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
-
-      - name: test
-        run: cargo test --all-features -- --nocapture 2>&1 | tee /tmp/server-test.txt
-
-      - name: "📋 Step summary"
-        if: always()
-        run: |
-          echo "## 🖥️ Server" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          # Extract pass/fail counts
-          PASSED=$(grep -c "^test .* ok$" /tmp/server-test.txt 2>/dev/null || echo 0)
-          FAILED=$(grep -c "^test .* FAILED$" /tmp/server-test.txt 2>/dev/null || echo 0)
-          echo "| Result | Count |" >> $GITHUB_STEP_SUMMARY
-          echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-          echo "| ✅ Passed | $PASSED |" >> $GITHUB_STEP_SUMMARY
-          echo "| ❌ Failed | $FAILED |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "<details><summary>Full output</summary>" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          cat /tmp/server-test.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "</details>" >> $GITHUB_STEP_SUMMARY
-
-  # ── 3. Client agent ────────────────────────────────────────
-  client:
-    name: "🤖 Client — fmt / clippy / test (all features)"
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
-        working-directory: client
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: "1.89"
-          components: rustfmt, clippy
-
-      # eframe (gui feature) needs these at link time
-      - name: Install GUI deps
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev \
-            libxinerama-dev libxi-dev libxkbcommon-dev libwayland-dev \
-            libdbus-1-dev pkg-config
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: client
-
-      - name: fmt
-        run: cargo fmt --all -- --check
-
-      - name: clippy (default features)
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: clippy (all features)
-        run: cargo clippy --all-targets --all-features -- -D warnings
-
-      - name: test (default features)
-        run: cargo test -- --nocapture 2>&1 | tee /tmp/client-test-default.txt
-
-      # The two builds that ship: headless (default) and desktop (gui+tray).
-      - name: test (desktop features gui,tray)
-        run: cargo test --features gui,tray -- --nocapture 2>&1 | tee /tmp/client-test-desktop.txt
-
-      - name: "📋 Step summary"
-        if: always()
-        run: |
-          echo "## 🤖 Client agent" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-
-          for label in "default" "desktop"; do
-            FILE="/tmp/client-test-${label}.txt"
-            PASSED=$(grep -c "^test .* ok$" "$FILE" 2>/dev/null || echo 0)
-            FAILED=$(grep -c "^test .* FAILED$" "$FILE" 2>/dev/null || echo 0)
-            echo "### \`--features ${label}\`" >> $GITHUB_STEP_SUMMARY
-            echo "| Result | Count |" >> $GITHUB_STEP_SUMMARY
-            echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-            echo "| ✅ Passed | $PASSED |" >> $GITHUB_STEP_SUMMARY
-            echo "| ❌ Failed | $FAILED |" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-          done
-
-          echo "<details><summary>Full test output (default)</summary>" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          cat /tmp/client-test-default.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "</details>" >> $GITHUB_STEP_SUMMARY
-
-  # ── 4. Web ─────────────────────────────────────────────────
   web:
-    name: "🌐 Web — typecheck / test / build"
+    name: "web — typecheck / test / build"
     runs-on: ubuntu-latest
     defaults:
       run:
-        shell: bash
         working-directory: web
-
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run build
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Typecheck
-        run: bun run typecheck 2>&1 | tee /tmp/web-typecheck.txt
-
-      - name: Test
-        run: bun test 2>&1 | tee /tmp/web-test.txt
-
-      - name: Build
-        run: bun run build 2>&1 | tee /tmp/web-build.txt
-
-      - name: Upload dist artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-dist-${{ github.sha }}
-          path: web/dist/
-          retention-days: 7
-
-      - name: "📋 Step summary"
-        if: always()
-        run: |
-          echo "## 🌐 Web" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-
-          # Bundle size from dist
-          if [ -d dist ]; then
-            TOTAL=$(du -sh dist | cut -f1)
-            JS_SIZE=$(find dist/assets -name "*.js" -exec du -cb {} + 2>/dev/null | tail -1 | cut -f1 | numfmt --to=iec || echo "?")
-            CSS_SIZE=$(find dist/assets -name "*.css" -exec du -cb {} + 2>/dev/null | tail -1 | cut -f1 | numfmt --to=iec || echo "?")
-            echo "| Asset | Size |" >> $GITHUB_STEP_SUMMARY
-            echo "|-------|------|" >> $GITHUB_STEP_SUMMARY
-            echo "| 📦 Total dist | \`$TOTAL\` |" >> $GITHUB_STEP_SUMMARY
-            echo "| 📜 JS bundles | \`$JS_SIZE\` |" >> $GITHUB_STEP_SUMMARY
-            echo "| 🎨 CSS | \`$CSS_SIZE\` |" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          echo "<details><summary>Build output</summary>" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          cat /tmp/web-build.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "</details>" >> $GITHUB_STEP_SUMMARY
-
-  # ── 5. CI gate ─────────────────────────────────────────────
-  ci-ok:
-    name: "✅ CI gate"
-    needs: [policy, server, client, web]
+  scripts:
+    name: "shell scripts parse"
     runs-on: ubuntu-latest
-    if: always()
     steps:
-      - name: Check all jobs passed
-        run: |
-          echo "policy: ${{ needs.policy.result }}"
-          echo "server: ${{ needs.server.result }}"
-          echo "client: ${{ needs.client.result }}"
-          echo "web:    ${{ needs.web.result }}"
+      - uses: actions/checkout@v4
+      - run: |
+          sh -n deploy/install.sh
+          for f in deploy/*.sh deploy/test/*.sh; do bash -n "$f"; done
 
-          if [[ "${{ needs.policy.result }}" != "success" || \
-                "${{ needs.server.result }}" != "success" || \
-                "${{ needs.client.result }}" != "success" || \
-                "${{ needs.web.result }}"    != "success" ]]; then
-            echo "::error::One or more CI jobs failed."
-            exit 1
-          fi
-
-          echo "## ✅ All checks passed" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Component | Result |" >> $GITHUB_STEP_SUMMARY
-          echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| 📜 Policy | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| 🖥️ Server | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| 🤖 Client | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| 🌐 Web    | ✅ |" >> $GITHUB_STEP_SUMMARY
+  ci-ok:
+    name: "CI gate"
+    needs: [rust, web, scripts]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          [[ "${{ needs.rust.result }}" == success && "${{ needs.web.result }}" == success &&
+             "${{ needs.scripts.result }}" == success ]] || { echo "::error::a CI job failed"; exit 1; }

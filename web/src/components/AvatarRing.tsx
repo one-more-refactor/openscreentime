@@ -2,8 +2,8 @@
 // A person, as the console shows one: their face (a chosen emoji, else a
 // monogram on one of the eight avatar pairs) inside the house-clock ring.
 //
-// The ring is <Ring>: time used today toward their target (their goal if
-// they set one, else the limit plus anything earned), clockwise from the tick.
+// The ring is <Ring>: time used today toward their target (used + left, so
+// ring and number agree), clockwise from the tick.
 // No target → the empty track (no limit set). Paused → dashed, the face dims.
 // ============================================================================
 import { avatarColors } from "../lib/avatar";

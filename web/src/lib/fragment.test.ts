@@ -1,5 +1,4 @@
-// One-time tokens (a voucher, a recovery link, the first-run setup code) sit in
-// the address bar. These tests are about hygiene: read from the fragment only,
+// Secrets (the first-run setup code, the kid token) sit in the address bar. These tests are about hygiene: read from the fragment only,
 // removed before anything else runs, no history entry left behind.
 import { beforeEach, describe, expect, test } from "bun:test";
 import { readFragmentParam, stripFragmentParam, takeFromFragment } from "./fragment";
@@ -9,9 +8,8 @@ describe("tokens in the URL fragment", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  test("reads the voucher `ost login` writes, the recovery link and the setup link", () => {
-    expect(readFragmentParam("#v=abc123DEF", "v")).toBe("abc123DEF");
-    expect(readFragmentParam("#signin=f00d", "signin")).toBe("f00d");
+  test("reads the kid token and the setup link", () => {
+    expect(readFragmentParam("#t=abc123DEF", "t")).toBe("abc123DEF");
     expect(readFragmentParam("#setup=0a1b2c", "setup")).toBe("0a1b2c");
   });
 

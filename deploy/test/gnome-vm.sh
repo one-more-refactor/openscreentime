@@ -42,7 +42,7 @@ ssh_port="${OST_GNOME_SSH_PORT:-28122}"
 ws_port="${OST_GNOME_WS_PORT:-5702}"
 vnc_display="${OST_GNOME_VNC:-1}"   # 127.0.0.1:5901
 novnc_port=6081
-mem=4096
+mem="${OST_GNOME_MEM:-4096}"
 
 need(){ command -v "$1" >/dev/null 2>&1 || { echo "missing: $1"; MISS=1; }; }
 preflight(){
@@ -98,13 +98,13 @@ EOF
     fi
 }
 
-ssh_as(){ ssh -q -i "$sshkey" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p "$ssh_port" "emma@localhost" "$@"; }
+ssh_as(){ ssh -q -i "$sshkey" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -p "$ssh_port" "${OST_GNOME_USER:-emma}@localhost" "$@"; }
 
 cmd_up(){
     preflight
     if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then echo "already running (pid $(cat "$pidfile"))."; return; fi
     [ -f "$disk" ] || { echo "creating working disk from base"; cp "$base" "$disk"; qemu-img resize -q "$disk" 14G; }
-    build_seed
+    [ -n "${OST_GNOME_KEEP_SEED:-}" ] || build_seed
     local accel=(); [ -e /dev/kvm ] && accel=(-enable-kvm -cpu host)
     echo "==> booting GNOME child box (serial log: $work/console.log)"
     # virtio-vga: a KMS framebuffer GNOME/mutter scans out (software GL via

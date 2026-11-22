@@ -1,55 +1,47 @@
 [package]
 name = "openscreentime-server"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
-rust-version = "1.89"
-description = "OpenScreenTime — zero-trust device management platform (server)"
+rust-version = "1.85"
+description = "OpenScreenTime server: one household, passkeys, the console API and the agent protocol."
+license = "MIT"
 
 [[bin]]
 name = "openscreentime-server"
 path = "src/main.rs"
 
 [dependencies]
-openscreentime-policy = { path = "../policy" }
-axum = { version = "0.8", features = ["ws", "macros"] }
-axum-extra = { version = "0.10", features = ["cookie", "typed-header"] }
-tokio = { version = "1", features = ["full"] }
+rules = { package = "ost-rules", path = "../rules" }
+axum = "0.8"
+axum-extra = { version = "0.10", features = ["cookie"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "fs", "sync"] }
+tower-http = { version = "0.6", features = ["fs"] }
 sqlx = { version = "0.8", default-features = false, features = [
-    "postgres",
-    "uuid",
-    "chrono",
-    "json",
-    "runtime-tokio-rustls",
+    "runtime-tokio",
+    "sqlite",
     "migrate",
     "macros",
+    "derive",
+    "chrono",
 ] }
+webauthn-rs = { version = "0.5", features = ["conditional-ui"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation", "conditional-ui"] }
-url = "2"
-tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["cors", "trace", "fs"] }
-argon2 = "0.5"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-anyhow = "1"
-thiserror = "2"
-uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
 rand = "0.8"
-reqwest = { version = "0.12", default-features = false, features = [
-    "rustls-tls",
-    "json",
-] }
-base64 = "0.22"
 sha2 = "0.10"
-hex = "0.4"
-futures = "0.3"
-dotenvy = "0.15"
 hmac = "0.12"
 sha1 = "0.10"
 base32 = "0.5"
+hex = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
-# Paused-clock tests for the background-task supervisor.
-tokio = { version = "1", features = ["full", "test-util"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+# A software passkey, to run the real ceremonies in tests.
+webauthn-authenticator-rs = { version = "0.5", features = ["softpasskey"] }
+# A blocking HTTP client for tests/live.rs (drives a running server).
+ureq = { version = "2", features = ["json"] }

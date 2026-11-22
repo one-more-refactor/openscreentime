@@ -7,7 +7,7 @@
 # the node. This script builds the exact same Containerfile locally, streams the
 # image over SSH, loads it, and deploys it with deploy/update.sh --image (backup,
 # health check, rollback). The host's checkout is also
-# fast-forwarded so `docs/`, `compose.yaml` and `.env.example` match the image.
+# fast-forwarded so `compose.yaml` and the scripts match the image.
 #
 # Usage:
 #   deploy/push-image.sh <ssh-target> [--repo /opt/openscreentime] [--via "<prefix>"]

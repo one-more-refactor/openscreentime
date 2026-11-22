@@ -1,9 +1,9 @@
 // The editor must say exactly what the agent will do. Both sides are held to
-// the same vectors: policy/tests/schedule-vectors.json (the Rust test
-// `shared_schedule_vectors_agree` reads the same file).
+// the same vectors: rules/tests/vectors.json (the rules crate's tests read
+// the same file).
 import { describe, expect, test } from "bun:test";
-import vectors from "../../../policy/tests/schedule-vectors.json";
-import { bedtimeProblem, describeWindow, parseHm, windowProblem } from "./schedule";
+import vectors from "../../../rules/tests/vectors.json";
+import { bedtimeProblem, describeWindow, normalizeSite, parseHm, windowProblem } from "./schedule";
 
 describe("allowed hours", () => {
   for (const w of vectors.windows) {
@@ -28,4 +28,10 @@ test("times parse like the agent parses them", () => {
   expect(parseHm("00:00")).toBe(0);
   expect(parseHm("24:00")).toBeNull();
   expect(parseHm("")).toBeNull();
+});
+
+test("a typed site becomes a bare domain, or is refused", () => {
+  expect(normalizeSite("https://www.Reddit.com/r/x")).toEqual({ site: "www.reddit.com" });
+  expect(normalizeSite("localhost")).toHaveProperty("problem");
+  expect(normalizeSite("evil.com\n1.2.3.4 bank.com")).toHaveProperty("problem");
 });

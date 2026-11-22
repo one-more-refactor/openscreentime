@@ -34,7 +34,6 @@
   border-radius: 3px 3px 0 0;
   background: var(--brand);
 }
-.pp-banner { margin-bottom: 16px; }
 
 /* ---- the hero: the ring, the number, the verbs ---------------------------- */
 .pp-hero {
@@ -85,8 +84,6 @@
 .pp-devices .row[data-state="online"] .pp-dev-ic { background: var(--brand-tint); color: var(--brand-ink); }
 .pp-devices .row[data-state="offline"] .pp-dev-ic { background: var(--warn-tint); color: var(--warn); }
 
-.pp-keys { display: flex; flex-direction: column; gap: 16px; }
-.pp-keys .uc + .uc { padding-top: 16px; border-top: 1px solid var(--line); }
 
 /* ---- rules ---------------------------------------------------------------- */
 .pp-section-head { flex-direction: column; align-items: flex-start; gap: 2px; }
@@ -106,8 +103,6 @@
 .pp-edit-note { flex-basis: 100%; }
 
 .pp-blocked { display: flex; flex-direction: column; gap: 22px; padding: 20px; }
-/* A computer of theirs can't filter websites: said at the top of the list. */
-.pp-noblock { margin: 0; }
 .pp-block-group { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .pp-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .pp-chips .chip .ic { color: var(--ink-3); }
@@ -179,21 +174,16 @@
 
 .pp-add-site { align-self: stretch; display: flex; align-items: flex-start; gap: 8px; }
 .pp-add-site .fieldset { flex: 1; max-width: 26rem; }
-.pp-safe { align-self: stretch; margin: 0 -20px -20px; border-top: 1px solid var(--line); }
 
 .pp-add-task { align-items: flex-start; }
 .pp-add-task .fieldset { flex: 1; }
 
-.pp-own { display: flex; gap: 16px; align-items: flex-start; }
-.pp-own > .ic { flex: none; color: var(--ink-3); margin-top: 2px; }
-.pp-own .h2 { margin-bottom: 4px; }
 
 .pp-danger { margin-top: 48px; }
 .pp-danger .card { box-shadow: none; background: transparent; }
 
 .pp-sheet-group { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pp-sheet-group > legend { margin-bottom: 8px; padding: 0; }
-.pp-sheet-blurb { font-size: 0.875rem; color: var(--ink-2); }
 
 /* ---- the daily-limit slider (components/FluentSlider) --------------------- */
 .fs { display: flex; align-items: center; gap: 16px; width: 100%; }
@@ -251,28 +241,12 @@
 /* ---- where the time went (components/WhereTheTime) ------------------------ */
 .wt { display: flex; flex-direction: column; gap: 18px; }
 .wt-h { margin: 0 0 10px; font-size: 0.8125rem; font-weight: 600; color: var(--ink-3); }
-.wt-hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; align-items: end; }
-.wt-hour { position: relative; display: grid; gap: 4px; border-radius: 4px; background: var(--surface-2); }
-.wt-hour-fill { display: block; height: 22px; border-radius: 4px; background: var(--brand); }
-.wt-hour-label { position: absolute; top: 26px; left: 0; font-size: 0.78125rem; color: var(--ink-3); white-space: nowrap; }
-.wt-hours { margin-bottom: 18px; }
-.wt-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 20px 32px; }
 .wt-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .wt-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wt-row .apps-mono { width: 26px; height: 26px; border-radius: 7px; }
 .wt-name { width: 7.5rem; flex: none; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wt-site { width: 9rem; }
 .wt-bar { flex: 1; min-width: 2rem; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .wt-bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width var(--dur-3) var(--ease); }
 .wt-amount { flex: none; min-width: 4.5rem; text-align: right; font-size: 0.8125rem; color: var(--ink-2); }
 .wt-note { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
 
-/* ---- moments (components/Moments) ------------------------------------------ */
-.moments-card { margin-top: 12px; }
-.moments { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.moment { display: flex; align-items: baseline; gap: 10px; font-size: 0.9375rem; }
-.moment-dot { flex: none; align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
-.moment[data-tone="warn"] .moment-dot { background: var(--warn); }
-.moment[data-tone="crit"] .moment-dot { background: var(--stop); }
-.moment-text { min-width: 0; color: var(--ink); }
-.moment-when { margin-left: auto; flex: none; font-size: 0.8125rem; color: var(--ink-3); white-space: nowrap; }

@@ -1,6 +1,6 @@
 // ============================================================================
 // The shell (brand board § "Family — the web console home"): one rail, one
-// page. The rail carries the lockup, the four places (with their icons), the
+// page. The rail carries the lockup, the three places (with their icons), the
 // "Today" jump list — every person's ring and time left — and who is signed
 // in, with the one sign-out in the whole console.
 //
@@ -10,13 +10,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "../lib/session";
-import { useFamily, minutesLeft, ringTarget, stoppedBy, type StopKind } from "../lib/family";
-import type { FamilyChild } from "../types";
+import { useFamily, minutesLeft, ringTarget, stoppedBy } from "../lib/family";
+import type { FamilyChild, StopReason } from "../types";
 import { Wordmark } from "../components/Wordmark";
 import { Icon, type IconName } from "../components/Icon";
 import { Ring } from "../components/Ring";
 import { durationShort } from "../lib/format";
-import { usingMock } from "../api";
 
 interface NavEntry {
   to: string;
@@ -28,11 +27,10 @@ const NAV: NavEntry[] = [
   { to: "/", label: "Family", icon: "family" },
   { to: "/computers", label: "Computers", icon: "laptop" },
   { to: "/settings", label: "Settings", icon: "settings" },
-  { to: "/me", label: "Me", icon: "person" },
 ];
 
 /** A stop in the jump list, by its reason. */
-const STOPPED: Record<StopKind, string> = {
+const STOPPED: Record<StopReason, string> = {
   limit: "time's up",
   bedtime: "bedtime",
   outside_hours: "outside hours",
@@ -44,17 +42,13 @@ function TodayRow({ child, onNavigate }: { child: FamilyChild; onNavigate?: () =
   const left = minutesLeft(child);
   // The ring fills toward used + left — the same number, an unlock's time included.
   const total = ringTarget(child.used_minutes, left);
-  const paused = child.locked && child.devices.length > 0;
-  // An adult keeping their own time: their limit is theirs, not the rail's.
-  const own = child.self_managed === true || child.managed === false || child.age_bracket === "adult";
-  const used = own ? null : total && total > 0 ? child.used_minutes / total : total === 0 ? 1 : null;
-  const stop = own ? null : stoppedBy(child);
-  const tone = own ? undefined : stop || left === 0 ? "stop" : left != null && left <= 15 ? "warn" : undefined;
+  const paused = child.paused;
+  const used = total && total > 0 ? child.used_minutes / total : total === 0 ? 1 : null;
+  const stop = stoppedBy(child);
+  const tone = paused ? undefined : stop || left === 0 ? "stop" : left != null && left <= 15 ? "warn" : undefined;
   const meta = paused
     ? "paused"
-    : own
-      ? "own rules"
-      : stop
+    : stop
         ? STOPPED[stop]
         : left === null
           ? "no limit"
@@ -83,7 +77,7 @@ function TodayRow({ child, onNavigate }: { child: FamilyChild; onNavigate?: () =
 
 function Rail({ onNavigate }: { onNavigate?: () => void }) {
   const { children, requests, loading } = useFamily();
-  const { me, mock, logout } = useSession();
+  const { me, logout } = useSession();
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState(false);
 
@@ -102,7 +96,7 @@ function Rail({ onNavigate }: { onNavigate?: () => void }) {
     }
   }
 
-  const name = me?.account?.display_name ?? me?.admin.display_name ?? "You";
+  const name = me?.display_name ?? "You";
   return (
     <>
       <NavLink to="/" onClick={onNavigate} className="rail-brand" aria-label="OpenScreenTime, home">
@@ -145,7 +139,6 @@ function Rail({ onNavigate }: { onNavigate?: () => void }) {
       )}
 
       <div className="rail-foot">
-        {mock && <p className="rail-mock">Sample data</p>}
         <div className="rail-me">
           <span className="rail-me-name">{name}</span>
           <button
@@ -210,14 +203,9 @@ function Drawer({ onClose }: { onClose: () => void }) {
 }
 
 export function Shell() {
-  // Design review only: ?mock=menu opens the drawer for a screenshot.
-  const [menuOpen, setMenuOpen] = useState(
-    () => usingMock && new URLSearchParams(window.location.search).get("mock") === "menu",
-  );
+  const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const { pathname } = useLocation();
-  const { me } = useSession();
-
   // Close the drawer on navigation — leaving it open over the new page is
   // the classic drawer bug.
   const lastPath = useRef(pathname);
@@ -226,18 +214,6 @@ export function Shell() {
     lastPath.current = pathname;
     setMenuOpen(false);
   }, [pathname]);
-
-  // A member has one page and nowhere else to go: no rail, no drawer, no
-  // list of siblings (members never see each other).
-  if (me?.account?.role === "member") {
-    return (
-      <div className="shell shell-member">
-        <main className="shell-main">
-          <Outlet />
-        </main>
-      </div>
-    );
-  }
 
   return (
     <div className="shell">

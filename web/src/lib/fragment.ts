@@ -1,18 +1,12 @@
-// One-time tokens arrive in the URL fragment, which the browser never sends to
-// a server — so they can't land in an access log on the way in:
+// Secrets arrive in the URL fragment, which the browser never sends to a
+// server, so they can't land in an access log:
 //
-//   #v=…       a device voucher from `ost login`
-//   #signin=…  a recovery link from `openscreentime-server recover`
-//   #setup=…   the first-run link the installer printed
+//   /#setup=…   the first-run link the server logs at start
+//   /kid#t=…    the kid token `ost app` opens the kid page with
 //
-// Each is read once and removed from the address bar before anything else
-// happens (replaceState, so there's no history entry to go Back to).
-//
-// "Before anything else" means before the first redirect, too: a visit with no
-// session to `/#setup=…` is sent on to `/login`, and that navigation replaces
-// the whole URL — fragment and all. So the app takes every one-time token at
-// its very first render (`captureFragmentTokens`) and hands each out once
-// from memory (`takeToken`), wherever the router ends up.
+// Each is read once and removed from the address bar (replaceState, so there
+// is no history entry to go Back to). The setup token is taken at the very
+// first render, before a redirect to /login can throw the fragment away.
 
 const TOKEN = "[A-Za-z0-9_-]+";
 
@@ -29,37 +23,31 @@ export function stripFragmentParam(hash: string, name: string): string {
 
 /** Read a token from the address bar and remove it there. */
 export function takeFromFragment(name: string): string | null {
-  const hash = window.location.hash;
+  const { hash, pathname, search } = window.location;
   const token = readFragmentParam(hash, name);
   if (token === null) return null;
-  window.history.replaceState(
-    window.history.state,
-    "",
-    window.location.pathname + window.location.search + stripFragmentParam(hash, name),
-  );
+  window.history.replaceState(window.history.state, "", pathname + search + stripFragmentParam(hash, name));
   return token;
 }
 
-/** The one-time tokens a link can carry. */
-const ONE_TIME = ["v", "signin", "setup"] as const;
+const SETUP_KEY = "ost-setup";
 
-/** Taken from the address bar at startup, waiting for whoever redeems them. */
-const captured = new Map<string, string>();
-
-/** Take every one-time token out of the address bar now, before any redirect
- * can throw it away. Safe to call more than once. */
-export function captureFragmentTokens(): void {
-  for (const name of ONE_TIME) {
-    const token = takeFromFragment(name);
-    if (token !== null) captured.set(name, token);
+/** The first-run setup code: from the link (kept for this tab, so a reload
+ * mid-setup doesn't lose it), or "" when there is none. */
+export function setupToken(): string {
+  const fromLink = takeFromFragment("setup");
+  try {
+    if (fromLink) sessionStorage.setItem(SETUP_KEY, fromLink);
+    return fromLink ?? sessionStorage.getItem(SETUP_KEY) ?? "";
+  } catch {
+    return fromLink ?? "";
   }
 }
 
-/** A one-time token — still in the address bar, or captured at startup —
- * handed out once. */
-export function takeToken(name: string): string | null {
-  const live = takeFromFragment(name);
-  const kept = captured.get(name) ?? null;
-  captured.delete(name);
-  return live ?? kept;
+export function forgetSetupToken(): void {
+  try {
+    sessionStorage.removeItem(SETUP_KEY);
+  } catch {
+    /* nothing kept */
+  }
 }

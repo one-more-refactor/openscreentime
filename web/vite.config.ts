@@ -2,7 +2,7 @@ import { defineConfig, searchForWorkspaceRoot } from "vite";
 import react from "@vitejs/plugin-react";
 
 // Web dev server on :5173, proxying the two API surfaces to the Rust server on :8080.
-// (See docs/DEVELOPMENT.md — Ports.)
+// (Ports: see AGENTS.md.)
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -19,7 +19,6 @@ export default defineConfig({
       "/agent": {
         target: "http://localhost:8080",
         changeOrigin: true,
-        ws: true, // the agent's command bus
       },
     },
   },

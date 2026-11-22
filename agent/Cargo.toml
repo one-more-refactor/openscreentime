@@ -1,0 +1,24 @@
+[package]
+name = "ost"
+version = "0.7.0"
+edition = "2021"
+description = "The OpenScreenTime agent: counts screen time and enforces a family's rules with stock Linux tools."
+license = "MIT"
+
+[[bin]]
+name = "ost"
+path = "src/main.rs"
+
+[dependencies]
+ost-rules = { path = "../rules" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+hmac = "0.12"
+sha1 = "0.10"
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
+
+[profile.release]
+strip = true
+lto = true

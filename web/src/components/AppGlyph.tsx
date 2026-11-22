@@ -1,5 +1,5 @@
 // ============================================================================
-// AppGlyph — a stable icon for a catalog app (CONTRACT-0.6: icons anchor
+// AppGlyph — a stable icon for a catalog app (icons anchor
 // recognition; a grid of two-letter tiles anchors nothing).
 //
 // Brand glyphs come from the simple-icons package (bundled, nothing fetched);

@@ -1,835 +1,176 @@
 // ============================================================================
-// Typed API client for the Admin API (docs/API.md + docs/CONTRACT-PROD.md).
-// Session-cookie auth via `credentials: "include"`.
-// Mock mode: reads serve bundled sample data ONLY when the build runs with
-// VITE_USE_MOCK=1 (design review). Production builds never fall back silently.
+// The console's one way to the server (docs/API.md). Parent calls ride the
+// session cookie; the kid page sends its kid token as a Bearer instead.
+// Errors are `{error: {code, message}}` → ApiError.
 // ============================================================================
-
 import {
   startAuthentication,
   startRegistration,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-
 import type {
   Account,
-  Catalog,
-  MemberPatch,
-  MeHistory,
-  MyRules,
-  WhereData,
-  MeToday,
-  NewMember,
-  CodeRequest,
-  ConfirmGrant,
-  ConfirmStatus,
-  RecoveryCodes,
-  RecoveryCodesStatus,
-  UnlockCode,
-  UnlockCodeRotated,
-  CommandRow,
-  ApiErrorBody,
+  Ask,
   AuthConfig,
+  Catalog,
   Device,
-  EarnRequest,
-  EnrollTokenResponse,
+  DeviceUser,
   FamilyResponse,
-  Event,
-  EventType,
-  LockResponse,
-  Me,
+  KidDay,
+  Member,
+  Pairing,
   Passkey,
-  ParentToken,
-  TelegramPairing,
-  TelegramStatus,
-  Policy,
-  Profile,
-  Severity,
-  TamperLevel,
+  Rules,
+  UnlockCode,
+  WhereData,
 } from "./types";
 
-import {
-  mockAskForTime,
-  mockCatalog,
-  mockCreateMember,
-  mockCreditTime,
-  mockDeleteMember,
-  mockDevices,
-  mockVisibleDevices,
-  mockRegenEnrollToken,
-  mockCreateDevice,
-  mockEarnRequests,
-  mockEvents,
-  mockWhere,
-  mockFamily,
-  mockVisibleAccounts,
-  mockMeSession,
-  mockMeToday,
-  mockMyRules,
-  mockSetMyRules,
-  mockPasskeys,
-  mockProfiles,
-  mockConfirm,
-  mockUnlockCode,
-  mockRotateUnlockCode,
-  mockGenerateRecoveryCodes,
-  mockRecoveryCodesStatus,
-  mockUpdateMember,
-  mockUnblockMember,
-  MOCK_CODE,
-} from "./mock";
-
-/** Design-review mode: bundled sample data instead of network reads. */
-export const usingMock = import.meta.env.VITE_USE_MOCK === "1";
-
 export class ApiError extends Error {
-  code: string;
-  status: number;
-  constructor(code: string, message: string, status: number) {
+  constructor(
+    public code: string,
+    message: string,
+    public status: number,
+  ) {
     super(message);
-    this.code = code;
-    this.status = status;
     this.name = "ApiError";
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, headers, ...rest } = init;
   const res = await fetch(path, {
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-    ...init,
+    ...rest,
+    ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
+    headers: { "Content-Type": "application/json", ...(headers ?? {}) },
   });
-
   if (!res.ok) {
     let code = "http_error";
     let message = `${res.status} ${res.statusText}`;
     try {
-      const body = (await res.json()) as Partial<ApiErrorBody>;
-      if (body?.error) {
-        code = body.error.code ?? code;
-        message = body.error.message ?? message;
-      }
+      const body = (await res.json()) as { error?: { code?: string; message?: string } };
+      code = body.error?.code ?? code;
+      message = body.error?.message ?? message;
     } catch {
-      /* non-JSON error body */
+      /* not JSON */
     }
     throw new ApiError(code, message, res.status);
   }
-
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
-/** Read that serves bundled sample data when (and only when) VITE_USE_MOCK=1. */
-async function read<T>(path: string, fallback: () => T, init?: RequestInit): Promise<T> {
-  if (usingMock) return fallback();
-  return request<T>(path, init);
+const post = <T>(path: string, json: unknown = {}) => request<T>(path, { method: "POST", json });
+
+// ---- Sign-in: passkeys, recovery codes, invites ------------------------------
+// webauthn-rs wraps its options as `{publicKey}`; @simplewebauthn wants the inside.
+
+type Creation = { publicKey: PublicKeyCredentialCreationOptionsJSON };
+type Request = { publicKey: PublicKeyCredentialRequestOptionsJSON };
+
+export const getAuthConfig = () => request<AuthConfig>("/api/auth/config");
+export const getMe = () => request<{ account: Account }>("/api/me");
+
+/** A new parent: the first one (`setup_token`) or an invited one (`invite`).
+ * Returns the recovery codes, shown this once. */
+export async function register(name: string, door: { setup_token?: string; invite?: string }): Promise<string[]> {
+  const opts = await post<Creation>("/api/auth/register/start", { name, ...door });
+  const credential = await startRegistration({ optionsJSON: opts.publicKey });
+  const done = await post<{ recovery_codes: string[] }>("/api/auth/register/finish", { credential });
+  return done.recovery_codes;
 }
 
-// ---- Sign-in (docs/AUTH.md) ------------------------------------------------
-// Two doors: your name, then a code shown on your own computer — or a passkey.
-// webauthn-rs wraps its options as `{ publicKey: {...} }`;
-// @simplewebauthn/browser wants the inner object.
-
-function b64url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+export async function signIn(): Promise<void> {
+  const opts = await post<Request>("/api/auth/login/start");
+  const credential = await startAuthentication({ optionsJSON: opts.publicKey });
+  await post("/api/auth/login/finish", { credential });
 }
 
-/** A fresh PKCE pair: keep the verifier in this tab, send only the challenge.
- * A code typed into another browser is useless without it. */
-export async function pkcePair(): Promise<{ verifier: string; challenge: string }> {
-  const raw = new Uint8Array(32);
-  crypto.getRandomValues(raw);
-  const verifier = b64url(raw);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  return { verifier, challenge: b64url(new Uint8Array(digest)) };
-}
+/** One recovery code → a session; the console then asks for a new passkey. */
+export const recover = (code: string) =>
+  post<{ account: Account; recovery_codes_left: number }>("/api/auth/recover", { code });
 
-/** Mock mode accepts this code wherever one is typed. */
-function mockCode(code: string) {
-  if (code.replace(/\D/g, "") !== MOCK_CODE) {
-    throw new ApiError("wrong_code", "That code didn't match — check your computer and try again.", 401);
-  }
-}
-
-export const auth = {
-  /** First run: your name, then a passkey — that creates the household. */
-  async register(name: string, setupToken?: string) {
-    if (usingMock) return;
-    const res = await request<{ publicKey: PublicKeyCredentialCreationOptionsJSON }>(
-      "/api/auth/register/start",
-      { method: "POST", body: JSON.stringify({ name, setup_token: setupToken }) },
-    );
-    const credential = await startRegistration({ optionsJSON: res.publicKey });
-    await request("/api/auth/register/finish", {
-      method: "POST",
-      body: JSON.stringify({ credential, setup_token: setupToken }),
-    });
-  },
-
-  /** Sign in with a passkey — no name first; the passkey says whose it is. */
-  async passkey() {
-    if (usingMock) return;
-    const res = await request<{ publicKey: PublicKeyCredentialRequestOptionsJSON }>(
-      "/api/auth/login/start",
-      { method: "POST" },
-    );
-    const credential = await startAuthentication({ optionsJSON: res.publicKey });
-    await request("/api/auth/login/finish", {
-      method: "POST",
-      body: JSON.stringify({ credential }),
-    });
-  },
-
-  /** Door one: a name in, a 6-digit code on that person's own computer. */
-  async codeStart(name: string, code_challenge: string): Promise<CodeRequest> {
-    if (usingMock) return { request_id: "mock", expires_in_secs: 300 };
-    return request<CodeRequest>("/api/auth/code/start", {
-      method: "POST",
-      body: JSON.stringify({ name, code_challenge }),
-    });
-  },
-
-  /** …and the code typed back, from the browser that asked. */
-  async codeVerify(request_id: string, code_verifier: string, code: string): Promise<void> {
-    if (usingMock) return mockCode(code);
-    await request("/api/auth/code/verify", {
-      method: "POST",
-      body: JSON.stringify({ request_id, code_verifier, code }),
-    });
-  },
-
-  async logout() {
-    return request<void>("/api/auth/logout", { method: "POST" });
-  },
-
-  /** `ost login`'s one-time voucher (from the URL fragment) → a session. */
-  async voucher(voucher: string) {
-    return request<void>("/api/auth/voucher", {
-      method: "POST",
-      body: JSON.stringify({ voucher }),
-    });
-  },
-
-  /** A recovery link from `openscreentime-server recover` → a session. */
-  async link(token: string) {
-    return request<void>("/api/auth/link", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    });
-  },
-};
-
-/** GET /api/auth/config — public; reports SSO availability + first-run state. */
-export interface OidcSetup {
-  /** the IdP-verified email the account will be stamped with */
-  email: string;
-  suggested_username: string;
-  suggested_name: string;
-}
-
-/** First-run SSO: read the parked identity behind a /welcome?setup=… link. */
-export async function getOidcSetup(token: string): Promise<OidcSetup> {
-  if (usingMock) {
-    return { email: "you@home.lan", suggested_username: "dad", suggested_name: "Dad" };
-  }
-  return request<OidcSetup>(`/api/auth/oidc/setup/${encodeURIComponent(token)}`);
-}
-
-/** First-run SSO: create the account with the chosen name and sign in. Like
- * the passkey first run, it needs the server's setup code when it has one. */
-export async function finishOidcSetup(
-  token: string,
-  username: string,
-  display_name?: string,
-  setup_token?: string,
-): Promise<void> {
-  if (usingMock) return;
-  await request(`/api/auth/oidc/setup/${encodeURIComponent(token)}`, {
-    method: "POST",
-    body: JSON.stringify({ username, display_name, setup_token }),
-  });
-}
-
-export async function getAuthConfig(): Promise<AuthConfig> {
-  const res = await read<{
-    needs_setup?: boolean;
-    setup_code_required?: boolean;
-    auth: Pick<AuthConfig, "oidc" | "oidc_name">;
-  }>("/api/auth/config", () => ({ needs_setup: false, auth: { oidc: false, oidc_name: "SSO" } }));
-  return {
-    ...res.auth,
-    needs_setup: res.needs_setup ?? false,
-    setup_code_required: res.setup_code_required ?? false,
-  };
-}
-
-// ---- Session ---------------------------------------------------------------
-
-export async function getMe(): Promise<Me> {
-  return read<Me>("/api/me", () => mockMeSession());
-}
-
-// ---- Confirm it's you (the sensitive corner) --------------------------------
-// Signing in is the proof; inside, only the keys (unlock codes, recovery
-// codes, passkeys, pairing tokens) ask again: a passkey, or a code from your
-// own computer, opens a 15-minute window. A fresh sign-in opens it too.
-
-export async function getConfirmStatus(): Promise<ConfirmStatus> {
-  return read<ConfirmStatus>("/api/auth/confirm", () => mockConfirm.status());
-}
-
-/** Confirm with your passkey. */
-export async function confirmWithPasskey(): Promise<ConfirmGrant> {
-  if (usingMock) return mockConfirm.open();
-  const res = await request<{ publicKey: PublicKeyCredentialRequestOptionsJSON }>(
-    "/api/auth/confirm/passkey/start",
-    { method: "POST" },
-  );
-  const credential = await startAuthentication({ optionsJSON: res.publicKey });
-  return request<ConfirmGrant>("/api/auth/confirm/passkey/finish", {
-    method: "POST",
-    body: JSON.stringify({ credential }),
-  });
-}
-
-/** Send a code to your own computer. */
-export async function startConfirmCode(): Promise<CodeRequest> {
-  if (usingMock) return { request_id: "mock", expires_in_secs: 300 };
-  return request<CodeRequest>("/api/auth/confirm/code/start", { method: "POST" });
-}
-
-/** …and type it back. */
-export async function verifyConfirmCode(request_id: string, code: string): Promise<ConfirmGrant> {
-  if (usingMock) {
-    mockCode(code);
-    return mockConfirm.open();
-  }
-  return request<ConfirmGrant>("/api/auth/confirm/code/verify", {
-    method: "POST",
-    body: JSON.stringify({ request_id, code }),
-  });
-}
-
-// ---- Telegram alerts (one-way) ----------------------------------------------
-
-/** Pairing state of the account's Telegram companion (Security room). */
-export async function getTelegram(): Promise<TelegramStatus> {
-  return read<TelegramStatus>("/api/me/telegram", () => ({
-    configured: true,
-    bot: "OpenScreenTimeBot",
-    paired: false,
-    username: null,
-    paired_at: null,
-  }));
-}
-
-/** Mint a pairing code, shown once — sent to the bot as /start <code>. */
-export async function pairTelegram(): Promise<TelegramPairing> {
-  if (usingMock)
-    return {
-      code: "SAMPLE42",
-      bot: "OpenScreenTimeBot",
-      deep_link: "https://t.me/OpenScreenTimeBot?start=SAMPLE42",
-      expires_in_minutes: 10,
-    };
-  return request<TelegramPairing>("/api/me/telegram/pair", { method: "POST" });
-}
-
-/** Unpair every Telegram chat of this account. */
-export async function unpairTelegram(): Promise<void> {
-  if (usingMock) return;
-  return request<void>("/api/me/telegram", { method: "DELETE" });
-}
-
-// ---- Family ----------------------------------------------------------------
-
-/**
- * The whole home screen in one request: people, their day, their machines,
- * the profiles and anything waiting on a parent.
- *
- * Replaces the old fan-out (devices + profiles + one users call per device +
- * earn requests) with a single round trip that stays a single round trip as a
- * family grows.
- */
-export async function getFamily(): Promise<FamilyResponse> {
-  return read<FamilyResponse>("/api/family", () => mockFamily());
-}
-
-// ---- Devices ---------------------------------------------------------------
-
-export async function listDevices(): Promise<Device[]> {
-  const res = await read<{ devices: Device[] }>("/api/devices", () => ({
-    devices: mockVisibleDevices(),
-  }));
-  return res.devices;
-}
-
-/**
- * Create a device (pending until the agent enrolls). The response carries the
- * one-time enroll token, shown once; the unlock code is read later, on
- * demand. `member_id` is the enroll intent: the person this machine is being
- * set up for, so the server links its OS users to that account.
- */
-export async function createDevice(
-  name: string,
-  member_id?: string,
-): Promise<EnrollTokenResponse> {
-  if (usingMock) return mockCreateDevice(name, member_id);
-  return request<EnrollTokenResponse>("/api/devices", {
-    method: "POST",
-    body: JSON.stringify(member_id ? { name, member_id } : { name }),
-  });
-}
-
-/** Rename a computer (or change its tamper level). */
-export async function updateDevice(
-  id: string,
-  patch: { name?: string; tamper_level?: TamperLevel },
-): Promise<Device> {
-  if (usingMock) {
-    const d = mockDevices.find((d) => d.id === id);
-    if (!d) throw new ApiError("not_found", "No such computer", 404);
-    if (patch.name) d.name = patch.name;
-    return d;
-  }
-  const res = await request<{ device: Device }>(`/api/devices/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(patch),
-  });
-  return res.device;
-}
-
-/** Ask the device to freeze. The server only queues the command; `locked`
- * flips once the agent's own state frame confirms — until then the device
- * shows `lock_pending`. */
-export async function lockDevice(id: string): Promise<LockResponse> {
-  if (usingMock) {
-    const d = mockDevices.find((d) => d.id === id);
-    if (d) {
-      // The mock plays the agent too: pending for a beat, then confirmed.
-      d.lock_pending = true;
-      setTimeout(() => {
-        d.lock_pending = false;
-        d.locked = true;
-      }, 1200);
-    }
-    return { command_id: "mock-cmd", queued: true, delivered: d?.status === "online" };
-  }
-  return request<LockResponse>(`/api/devices/${id}/lock`, { method: "POST" });
-}
-
-export async function unlockDevice(id: string): Promise<LockResponse> {
-  if (usingMock) {
-    const d = mockDevices.find((d) => d.id === id);
-    if (d) {
-      d.lock_pending = true;
-      setTimeout(() => {
-        d.lock_pending = false;
-        d.locked = false;
-      }, 900);
-    }
-    return { command_id: "mock-cmd", queued: true, delivered: d?.status === "online" };
-  }
-  return request<LockResponse>(`/api/devices/${id}/unlock`, { method: "POST" });
-}
-
-/** Allow (or end, with null) a window in which the device may be offline
- * without counting as trouble. Server: PUT /api/devices/{id}/offline-window. */
-export async function setOfflineWindow(
-  id: string,
-  minutes: number | null,
-): Promise<Device> {
-  if (usingMock) {
-    const d = mockDevices.find((d) => d.id === id);
-    if (!d) throw new ApiError("not_found", "No such device", 404);
-    d.offline_allowed_until =
-      minutes === null ? null : new Date(Date.now() + minutes * 60_000).toISOString();
-    return d;
-  }
-  const res = await request<{ device: Device }>(
-    `/api/devices/${id}/offline-window`,
-    { method: "PUT", body: JSON.stringify({ minutes }) },
-  );
-  return res.device;
-}
-
-/** Regenerate the one-time enroll token for a still-pending device (24 h TTL).
- * 409 once the device has enrolled. */
-export async function regenEnrollToken(id: string): Promise<EnrollTokenResponse> {
-  if (usingMock) return mockRegenEnrollToken(id);
-  return request<EnrollTokenResponse>(`/api/devices/${id}/enroll-token`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-}
-
-/** Remove a computer from the household. Its logins stay on the machine,
- * unmanaged; the agent loses its token. */
-export async function deleteDevice(id: string): Promise<void> {
-  if (usingMock) {
-    const i = mockDevices.findIndex((d) => d.id === id);
-    if (i >= 0) mockDevices.splice(i, 1);
-    return;
-  }
-  await request<unknown>(`/api/devices/${id}`, { method: "DELETE" });
-}
-
-// ---- Device users & profile assignment -------------------------------------
-
-/** Grant extra screen time today (1–240 min) to one managed user. The server
- * credits today's ledger and pushes a `credit_time` command to the agent. */
-export async function creditTime(
-  deviceUserId: string,
-  minutes: number,
-): Promise<void> {
-  if (usingMock) {
-    mockCreditTime(deviceUserId, minutes);
-    return;
-  }
-  await request<{ ok: boolean; minutes: number }>(
-    `/api/device-users/${deviceUserId}/credit-time`,
-    { method: "POST", body: JSON.stringify({ minutes }) },
-  );
-}
-
-/** Point an OS login on a computer at a person ("dad" is me, "m2011" is Mia).
- * Inside the confirm window: it decides who that login signs in as. */
-export async function assignAccount(deviceUserId: string, account_id: string): Promise<void> {
-  if (usingMock) return;
-  await request<{ ok: boolean }>(`/api/device-users/${deviceUserId}/assign-account`, {
-    method: "POST",
-    body: JSON.stringify({ account_id }),
-  });
-}
-
-// ---- Profiles --------------------------------------------------------------
-
-/** Save a person's rules (a parent's edit; an adult's own rules go through
- * setMyRules and the server refuses this for them). */
-export async function updateProfile(id: string, policy: Policy): Promise<Profile> {
-  if (usingMock) {
-    const p = mockProfiles.find((p) => p.id === id);
-    if (!p) throw new ApiError("not_found", "No such profile", 404);
-    p.policy = policy;
-    p.updated_at = new Date().toISOString();
-    return { ...p };
-  }
-  const res = await request<{ profile: Profile }>(`/api/profiles/${id}`, {
-    method: "PUT",
-    body: JSON.stringify({ policy }),
-  });
-  return res.profile;
-}
-
-// ---- Earn-time approval (contract §4) ---------------------------------------
-
-/** Design-review mode answers a request in place, the way the server does. */
-function mockAnswer(id: string, status: "approved" | "denied"): EarnRequest {
-  const r = mockEarnRequests.find((x) => x.id === id);
-  if (!r) throw new ApiError("not_found", "No such request", 404);
-  r.status = status;
-  r.decided_at = new Date().toISOString();
-  if (status === "approved") mockCreditTime(r.device_user_id, r.minutes);
-  return r;
-}
-
-export async function approveEarnRequest(id: string): Promise<EarnRequest> {
-  if (usingMock) return mockAnswer(id, "approved");
-  const res = await request<{ request: EarnRequest }>(
-    `/api/earn-requests/${id}/approve`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
-  return res.request;
-}
-
-export async function denyEarnRequest(id: string): Promise<EarnRequest> {
-  if (usingMock) return mockAnswer(id, "denied");
-  const res = await request<{ request: EarnRequest }>(
-    `/api/earn-requests/${id}/deny`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
-  return res.request;
-}
-
-// ---- Events ----------------------------------------------------------------
-
-export interface EventFilter {
-  device_id?: string;
-  type?: EventType;
-  severity?: Severity;
-  limit?: number;
-}
-
-export async function listEvents(filter: EventFilter = {}): Promise<Event[]> {
-  const qs = new URLSearchParams();
-  if (filter.device_id) qs.set("device_id", filter.device_id);
-  if (filter.type) qs.set("type", filter.type);
-  if (filter.severity) qs.set("severity", filter.severity);
-  if (filter.limit) qs.set("limit", String(filter.limit));
-  const q = qs.toString();
-  const res = await read<{ events: Event[] }>(
-    `/api/events${q ? `?${q}` : ""}`,
-    () => ({
-      events: mockEvents.filter(
-        (e) =>
-          (!filter.device_id || e.device_id === filter.device_id) &&
-          (!filter.type || e.type === filter.type) &&
-          (!filter.severity || e.severity === filter.severity),
-      ),
-    }),
-  );
-  return res.events;
-}
-
-// ---- Passkeys (settings) ---------------------------------------------------
+export const logout = () => post<void>("/api/auth/logout");
 
 export async function listPasskeys(): Promise<Passkey[]> {
-  const res = await read<{ passkeys: Passkey[] }>("/api/me/passkeys", () => ({
-    passkeys: mockPasskeys,
-  }));
-  return res.passkeys;
+  return (await request<{ passkeys: Passkey[] }>("/api/me/passkeys")).passkeys;
 }
 
-/** Add another passkey to your account (inside the confirm window). */
 export async function addPasskey(): Promise<void> {
-  if (usingMock) return;
-  const res = await request<{ publicKey: PublicKeyCredentialCreationOptionsJSON }>(
-    "/api/me/passkeys/new/start",
-    { method: "POST" },
-  );
-  const credential = await startRegistration({ optionsJSON: res.publicKey });
-  await request("/api/me/passkeys/new/finish", {
-    method: "POST",
-    body: JSON.stringify({ credential }),
+  const opts = await post<Creation>("/api/me/passkeys/new/start");
+  const credential = await startRegistration({ optionsJSON: opts.publicKey });
+  await post("/api/me/passkeys/new/finish", { credential });
+}
+
+export const deletePasskey = (id: string) => request<void>(`/api/me/passkeys/${id}`, { method: "DELETE" });
+export const recoveryCodesStatus = () => request<{ unused: number; total: number }>("/api/me/recovery-codes");
+export const newRecoveryCodes = async () => (await post<{ codes: string[] }>("/api/me/recovery-codes")).codes;
+export const createInvite = () => post<{ url: string; token: string; expires_at: string }>("/api/invites");
+
+// ---- Family and people -------------------------------------------------------
+
+export const getFamily = () => request<FamilyResponse>("/api/family");
+let catalog: Promise<Catalog> | null = null;
+/** The app and category catalog — fixed per server build, so fetched once. */
+export function getCatalog(): Promise<Catalog> {
+  catalog ??= request<Catalog>("/api/catalog").catch((e) => {
+    catalog = null;
+    throw e;
   });
+  return catalog;
 }
 
-export async function deletePasskey(id: string): Promise<void> {
-  await request<{ ok: boolean }>(`/api/me/passkeys/${id}`, {
-    method: "DELETE",
-  });
+export async function listMembers(): Promise<Member[]> {
+  return (await request<{ members: Member[] }>("/api/members")).members;
 }
 
-// ---- Parent access tokens ---------------------------------------------------
-
-export async function listParentTokens(): Promise<ParentToken[]> {
-  const res = await read<{ tokens: ParentToken[] }>("/api/parent-tokens", () => ({
-    tokens: [],
-  }));
-  return res.tokens;
+export async function createMember(display_name: string, avatar?: string): Promise<Member> {
+  return (await post<{ member: Member }>("/api/members", { display_name, avatar })).member;
 }
 
-export async function revokeParentToken(id: string): Promise<void> {
-  await request<{ revoked: boolean }>(`/api/parent-tokens/${id}`, {
-    method: "DELETE",
-  });
+export const updateMember = (id: string, patch: { display_name?: string; avatar?: string }) =>
+  request<{ member: Member }>(`/api/members/${id}`, { method: "PATCH", json: patch });
+export const deleteMember = (id: string) => request<void>(`/api/members/${id}`, { method: "DELETE" });
+export const setRules = (id: string, policy: Rules) =>
+  request<{ member: Member }>(`/api/members/${id}/policy`, { method: "PUT", json: { policy } });
+export const pause = (id: string, paused: boolean) => post(`/api/members/${id}/pause`, { paused });
+/** "Unlocked until …": beats the limit, bedtime and hours. null ends it. */
+export const setOverride = (id: string, until: string | null) => post(`/api/members/${id}/override`, { until });
+export const grant = (id: string, minutes: number) => post(`/api/members/${id}/grant`, { minutes });
+export const getWhere = (id: string) => request<WhereData>(`/api/usage/where?account_id=${encodeURIComponent(id)}`);
+
+// ---- Asks ----------------------------------------------------------------------
+
+export async function getAsk(id: string): Promise<Ask> {
+  return (await request<{ request: Ask }>(`/api/asks/${encodeURIComponent(id)}`)).request;
+}
+export async function answerAsk(id: string, yes: boolean, minutes?: number): Promise<Ask> {
+  const path = `/api/asks/${encodeURIComponent(id)}/${yes ? "approve" : "deny"}`;
+  return (await post<{ request: Ask }>(path, yes && minutes ? { minutes } : {})).request;
 }
 
-// ---- Command queue ----------------------------------------------------------
+// ---- Computers -------------------------------------------------------------------
 
-export interface PingResult {
-  ok: boolean;
-  agent_version?: string;
-  latency_ms?: number;
+export async function listDevices(): Promise<Device[]> {
+  return (await request<{ devices: Device[] }>("/api/devices")).devices;
 }
+export const renameDevice = (id: string, name: string) =>
+  request<{ device: Device }>(`/api/devices/${id}`, { method: "PATCH", json: { name } });
+export const deleteDevice = (id: string) => request<void>(`/api/devices/${id}`, { method: "DELETE" });
+/** Point a login at a person, or null for "not managed". Admins: 403 admin_login. */
+export const assignLogin = (loginId: string, account_id: string | null) =>
+  post<{ device_user: DeviceUser }>(`/api/device-users/${loginId}/assign-account`, { account_id });
+export const getUnlockCode = (id: string) => request<UnlockCode>(`/api/devices/${id}/unlock-code`);
+export const rotateUnlockCode = (id: string) => post<UnlockCode>(`/api/devices/${id}/unlock-code/rotate`);
 
-/** Liveness round-trip: enqueue a ping, then watch the command list until the
- *  agent acks it (or ~35s pass = no response). "It works" is a returned pong. */
-export async function pingDevice(deviceId: string): Promise<PingResult> {
-  if (usingMock) {
-    await new Promise((r) => setTimeout(r, 600));
-    return { ok: true, agent_version: "0.6.0", latency_ms: 380 };
-  }
-  const t0 = Date.now();
-  const { command_id } = await request<{ command_id: string }>(
-    `/api/devices/${deviceId}/ping`,
-    { method: "POST" },
-  );
-  for (let i = 0; i < 35; i++) {
-    await new Promise((r) => setTimeout(r, 1000));
-    const cmds = await listCommands(deviceId);
-    const c = cmds.find((x) => x.id === command_id);
-    if (c && (c.status === "acked" || c.status === "failed")) {
-      const res = (c.result ?? {}) as { pong?: boolean; agent_version?: string };
-      return {
-        ok: c.status === "acked" && res.pong === true,
-        agent_version: res.agent_version,
-        latency_ms: Date.now() - t0,
-      };
-    }
-  }
-  return { ok: false };
-}
+export const getPairing = (code: string) => request<Pairing>(`/api/pair/${encodeURIComponent(code)}`);
+export const claimPairing = (code: string, name: string, logins: { uid: number; person_id: string | null }[]) =>
+  post<{ device: Device }>(`/api/pair/${encodeURIComponent(code)}`, { name, logins });
 
-async function listCommands(deviceId: string): Promise<CommandRow[]> {
-  const r = await request<{ commands: CommandRow[] }>(`/api/devices/${deviceId}/commands`);
-  return r.commands;
-}
+// ---- The kid's page (Bearer kid token, never the cookie) ------------------------
 
-// ---- Catalog (apps & categories) --------------------------------------------
-
-/** GET /api/catalog — the built-in "block YouTube with one click" list. Names
- * only; the device holds the domain lists. Any session may read it. */
-export async function getCatalog(): Promise<Catalog> {
-  return read<Catalog>("/api/catalog", () => mockCatalog);
-}
-
-// ---- Members (children and self-tracking adults) -----------------------------
-
-export async function createMember(m: NewMember): Promise<Account> {
-  if (usingMock) return mockCreateMember(m);
-  const res = await request<{ member: Account }>("/api/members", {
-    method: "POST",
-    body: JSON.stringify(m),
-  });
-  return res.member;
-}
-
-/** Everyone in the household — parents first (hub only). */
-export async function listMembers(): Promise<Account[]> {
-  const res = await read<{ members: Account[] }>("/api/members", () => ({
-    members: mockVisibleAccounts(),
-  }));
-  return res.members;
-}
-
-export async function updateMember(id: string, patch: MemberPatch): Promise<Account> {
-  if (usingMock) return mockUpdateMember(id, patch);
-  const res = await request<{ member: Account }>(`/api/members/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(patch),
-  });
-  return res.member;
-}
-
-export async function deleteMember(id: string): Promise<void> {
-  if (usingMock) return mockDeleteMember(id);
-  await request<unknown>(`/api/members/${id}`, { method: "DELETE" });
-}
-
-/** Lift an account block from before Pause was the one verb. Their computers
- * stay as they are — resume them separately if they're paused. */
-export async function unblockMember(id: string): Promise<void> {
-  if (usingMock) {
-    mockUnblockMember(id);
-    return;
-  }
-  await request<unknown>(`/api/members/${id}/unblock`, { method: "POST" });
-}
-
-// ---- The person's own page ---------------------------------------------------
-
-/** GET /api/me/today — the signed-in person's own day. Reading is free, and
- * this is the one read a member session can make besides /api/me. */
-export async function getMeToday(): Promise<MeToday> {
-  return read<MeToday>("/api/me/today", () => mockMeToday());
-}
-
-/** A self-managed person's own rules: their daily limit, focus hours and the
- * sites they block for themselves. 403 for a child — a parent sets theirs. */
-export async function getMyRules(): Promise<MyRules> {
-  return read<MyRules>("/api/me/rules", () => mockMyRules());
-}
-
-/** Replace them, whole. The agent enforces them like any rules. */
-export async function setMyRules(rules: MyRules): Promise<MyRules> {
-  if (usingMock) return mockSetMyRules(rules);
-  return request<MyRules>("/api/me/rules", {
-    method: "PUT",
-    body: JSON.stringify(rules),
-  });
-}
-
-/** Where today went — a parent's view of one person. Never falls back to
- * your own day: a missing id is a bug to see, not a different person's
- * apps on their page (acceptance round 4). */
-export async function getWhere(accountId: string): Promise<WhereData> {
-  if (!accountId) throw new ApiError("no_person", "No person to show.", 0);
-  return read<WhereData>(`/api/usage/where?account_id=${encodeURIComponent(accountId)}`, mockWhere);
-}
-
-/** Where your own today went. */
-export async function getMyWhere(): Promise<WhereData> {
-  return read<WhereData>("/api/me/where", mockWhere);
-}
-
-/** The last two weeks of the person's own use, summed across their devices. */
-export async function getMeHistory(): Promise<MeHistory> {
-  return read<MeHistory>("/api/me/history", () => {
-    // A believable sample fortnight for design review, around the person's
-    // own limit: mostly under it, one day over. Today (the last slot) stays
-    // low so the page's live "used today" wins.
-    const limit = mockMeToday().limit_minutes ?? 120;
-    const pattern = [0.8, 0.9, 0.55, 1.0, 0.7, 0.85, 0.75, 0.5, 0.58, 0.83, 0.29, 0.16, 1.07, 0.78, 0];
-    const days = pattern.slice(1).map((f, i, all) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (all.length - 1 - i));
-      return {
-        day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-        used_minutes: Math.round(limit * f),
-        earned_minutes: 0,
-      };
-    });
-    return {
-      days,
-      today_by_device: [
-        { name: "Living Room PC", used_minutes: 31 },
-        { name: "Studio Laptop", used_minutes: 16 },
-      ],
-    };
-  });
-}
-
-/** POST /api/me/ask — "can I have more time?" to the parent. Not available
- * in the little bracket (no request UI) or to adults (no one to ask). */
-export async function askForTime(minutes: number, reason?: string): Promise<void> {
-  if (usingMock) {
-    mockAskForTime(minutes);
-    return;
-  }
-  await request<unknown>("/api/me/ask", {
-    method: "POST",
-    body: JSON.stringify(reason ? { minutes, reason } : { minutes }),
-  });
-}
-
-// ---- Unlock codes (per device) ------------------------------------------------
-// The device verifies these offline; the server holds the secret and shows the
-// parent the current code. Reading it is a sensitive read: 428 without change
-// mode on, so callers wrap it in guard().
-
-export async function getUnlockCode(deviceId: string): Promise<UnlockCode> {
-  if (usingMock) return mockUnlockCode(deviceId);
-  return request<UnlockCode>(`/api/devices/${deviceId}/unlock-code`);
-}
-
-/** New secret: the old codes stop working once the device checks in, and the
- * recovery codes (keyed by the old secret) are cleared. */
-export async function rotateUnlockCode(deviceId: string): Promise<UnlockCodeRotated> {
-  if (usingMock) return mockRotateUnlockCode(deviceId);
-  return request<UnlockCodeRotated>(`/api/devices/${deviceId}/unlock-code/rotate`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-}
-
-/** Eight fresh one-time codes, shown once; replaces any previous set. */
-export async function generateRecoveryCodes(deviceId: string): Promise<RecoveryCodes> {
-  if (usingMock) return mockGenerateRecoveryCodes(deviceId);
-  return request<RecoveryCodes>(`/api/devices/${deviceId}/recovery-codes`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-}
-
-export async function getRecoveryCodes(deviceId: string): Promise<RecoveryCodesStatus> {
-  if (usingMock) return mockRecoveryCodesStatus(deviceId);
-  return request<RecoveryCodesStatus>(`/api/devices/${deviceId}/recovery-codes`);
-}
+const kidInit = (token: string) => ({ credentials: "omit" as const, headers: { Authorization: `Bearer ${token}` } });
+export const getKid = (token: string) => request<KidDay>("/api/kid", kidInit(token));
+export const kidAsk = (token: string, minutes: number, note: string) =>
+  request<{ id: string; approve_url: string }>("/api/kid/ask", { method: "POST", json: { minutes, note }, ...kidInit(token) });

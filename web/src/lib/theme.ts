@@ -58,13 +58,7 @@ export function setThemeMode(mode: ThemeMode) {
 
 /** First paint (main.tsx): apply whatever was chosen before. */
 export function initTheme() {
-  let mode = readMode();
-  // Design review only (VITE_USE_MOCK=1): ?theme=dark|light|system for
-  // screenshots, without touching the stored choice. Compiled out otherwise.
-  if (import.meta.env.VITE_USE_MOCK === "1") {
-    const q = new URLSearchParams(window.location.search).get("theme");
-    if (q === "dark" || q === "light" || q === "system") mode = q;
-  }
+  const mode = readMode();
   snapshot = { mode, theme: resolve(mode) };
   paint(snapshot.theme);
 }

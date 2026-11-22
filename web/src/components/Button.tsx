@@ -15,7 +15,7 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 /**
- * One button grammar (brand board, docs/DESIGN.md §5): a pill in Figtree 600.
+ * One button grammar (brand/board.html): a pill in Figtree 600.
  * Primary is the brand green — the one main action on a screen. Secondary is
  * white with a hairline; quiet is text; danger is red text that only fills
  * for the final destructive confirm. Sizes 36 / 44 / 52 px.

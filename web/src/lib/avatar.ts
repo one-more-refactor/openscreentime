@@ -1,4 +1,4 @@
-// The curated family-avatar palette (docs/DESIGN.md §2): eight warm pairs,
+// The curated family-avatar palette (brand/board.html): eight warm pairs,
 // picked deterministically by hash(seed) % 8 so a family of faces looks like
 // one family — never the uncontrolled hues the old hsl(hueFor(seed)) produced.
 const PAIRS: { bg: string; ink: string }[] = [

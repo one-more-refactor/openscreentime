@@ -58,6 +58,7 @@ describe("an override, said plainly", () => {
     minutes_left: 29,
     stop_at: "2026-09-25T23:59:00+00:00",
     resume_at: null,
+    budget_left_secs: null,
     override_until: "2026-09-25T23:59:00+00:00",
     utc_offset_secs: 0,
   };
@@ -92,6 +93,9 @@ describe("a stop close enough to follow closely", () => {
     minutes_left: 1,
     stop_at: iso,
     resume_at: null,
+    budget_left_secs: null,
+    override_until: null,
+    utc_offset_secs: 0,
   });
   const t = now.getTime();
   test("within five minutes, or just landed", () => {
