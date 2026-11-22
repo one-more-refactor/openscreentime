@@ -23,9 +23,11 @@ the kid's time and enforces the rules with tools that come with Linux.
 ## What it does
 
 - **Rules per kid:** a daily limit, allowed hours, bedtime, blocked sites,
-  blocked apps and per-app minutes. Warnings at 15, 5 and 1 minutes.
+  blocked apps and per-app minutes. Warnings at 15, 5 and 1 minutes stay on
+  screen until clicked away.
 - **In the moment:** pause, "free until 18:00", or "+30 minutes". A kid asks
-  for more time from their own page; you answer on your phone.
+  for more time from their own page (the **Screen Time** icon in the app
+  grid); you answer on your phone.
 - **Unlock codes:** each computer has a six-digit code (an authenticator-app
   entry on your phone) that frees it for a while, even offline.
 - **History:** minutes per day and per computer, and which apps.

@@ -12,6 +12,7 @@ mod codes;
 mod dconf;
 mod hosts;
 mod kid;
+mod launcher;
 mod notify;
 mod procs;
 mod recover;
@@ -148,7 +149,7 @@ fn sync_once(
     Ok(poll)
 }
 
-fn exe() -> String {
+pub(crate) fn exe() -> String {
     let exe = std::env::current_exe().and_then(std::fs::canonicalize);
     exe.map_or("/usr/local/bin/ost".into(), |p| {
         p.to_string_lossy().into_owned()
@@ -206,7 +207,10 @@ fn pair(sys: &dyn System, server: &str) -> Result<(), String> {
         // In the admin's own desktop session, detached, so we don't wait on
         // the browser.
         let machine = format!("{user}@");
-        let args = ["--user", "-M", &machine, "--quiet", "xdg-open", &start.url];
+        // gio (libglib2.0-bin, like gdbus) is on every GNOME; xdg-open isn't.
+        let args = [
+            "--user", "-M", &machine, "--quiet", "gio", "open", &start.url,
+        ];
         let _ = sys.run("systemd-run", &args);
     }
     println!("Waiting for the parent (the code works for 15 minutes)…");
@@ -324,11 +328,14 @@ fn app(sys: &dyn System) -> Result<(), String> {
         None => format!("{}/", cfg.server),
     };
     // The user's own action in their own session: start the browser and go.
-    std::process::Command::new("xdg-open")
-        .arg(&url)
-        .spawn()
-        .map_err(|e| format!("xdg-open: {e} — open {url} yourself"))?;
-    Ok(())
+    // gio (libglib2.0-bin, like gdbus) is on every GNOME; xdg-open isn't
+    // (xdg-utils), but other desktops may only have that.
+    for (cmd, args) in [("gio", vec!["open", &url]), ("xdg-open", vec![&url])] {
+        if std::process::Command::new(cmd).args(&args).spawn().is_ok() {
+            return Ok(());
+        }
+    }
+    Err(format!("couldn't start a browser; open {url} yourself"))
 }
 
 fn recover_cmd(sys: &dyn System) -> Result<State, String> {

@@ -11,7 +11,7 @@ use crate::sessions::{self, Session};
 use crate::state::{self, State};
 use crate::sync::{CodeGrant, Person};
 use crate::system::System;
-use crate::{acl, browsers, dconf, hosts, kid, notify, procs};
+use crate::{acl, browsers, dconf, hosts, kid, launcher, notify, procs};
 use chrono::{DateTime, Duration, FixedOffset};
 use ost_rules::catalog::{self, App};
 use ost_rules::time::{self, Day, StopReason, Verdict};
@@ -57,6 +57,7 @@ pub fn prepare(sys: &dyn System, st: &mut State) -> Result<(), String> {
     if let Err(e) = dconf::install(sys, &mut st.created) {
         eprintln!("dconf lock not installed: {e}");
     }
+    launcher::install(sys, &crate::exe(), &mut st.created);
     st.save(sys)
 }
 
@@ -265,8 +266,12 @@ fn warn(
         .map(|t| t.format("%H:%M").to_string())
         .unwrap_or_default();
     let title = format!("{left} minute{} left", if left == 1 { "" } else { "s" });
-    let body = format!("The screen locks at {at}: {why}. Save your work.");
-    notify::send(sys, login, &title, &body, threshold == 1);
+    let body = format!(
+        "The screen locks at {at}: {why}. Save your work, \
+         or open Screen Time to ask for more."
+    );
+    // Urgent, so it stays on screen until clicked away, not a 10 s toast.
+    notify::send(sys, login, &title, &body, true);
 }
 
 /// A blocked app that is already running: tell them, then SIGTERM a minute

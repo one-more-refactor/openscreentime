@@ -53,7 +53,8 @@ apps.
   had locked stays locked — and drop the record. Anyone we locked who is no
   longer managed gets the same.
 - *Warnings* at 15, 5 and 1 minutes (`notify.rs`: the desktop's
-  notification service via `gdbus`, as the user; the last minute is urgent).
+  notification service via `gdbus`, as the user; all three are urgent, so
+  they stay on screen until clicked away).
 - *A blocked app already running:* a notification, then `kill -TERM` 60 s
   later (`procs.rs`). Only that person's processes, only catalog matches.
 - *Sites:* every managed person's blocked domains → the block between the
@@ -62,6 +63,8 @@ apps.
 - *Apps:* `setfacl -m u:USER:---` on the blocked apps' program files, each
   recorded before it's set; stale ones removed with `setfacl -x` (`acl.rs`).
 - *Kid keys:* `/run/openscreentime/kid/<uid>` for `ost app` (`kid.rs`).
+- *Launcher* (at start, not per tick): the "Screen Time" icon in the app
+  grid runs `ost app` (`launcher.rs`).
 - *Asks:* a parent's yes/no from the last answer → one notification per ask.
 - `state.json` is saved (atomically, only if it changed).
 

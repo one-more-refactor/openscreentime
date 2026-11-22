@@ -624,7 +624,8 @@ fn a_parents_answer_reaches_the_kid_once() {
     let yes = "-u mia -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus gdbus call \
                --session --dest org.freedesktop.Notifications --object-path \
                /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
-               'OpenScreenTime' 0 '' 'Your parent said yes: +30 min' '' [] {\"urgency\": <byte 1>} 10000";
+               'OpenScreenTime' 0 '/usr/local/share/icons/hicolor/scalable/apps/openscreentime.svg' \
+               'Your parent said yes: +30 min' '' [] {\"urgency\": <byte 1>, \"desktop-entry\": <'openscreentime'>} 10000";
     assert_eq!(told(yes), 1);
     // Text reaches gdbus as one GVariant string literal, quotes escaped.
     let mia = crate::account::Login {
@@ -634,7 +635,7 @@ fn a_parents_answer_reaches_the_kid_once() {
         admin: false,
     };
     crate::notify::send(&f, &mia, "it's \\ ok", "", true);
-    assert_eq!(told(r#"'it\'s \\ ok' '' [] {"urgency": <byte 2>}"#), 1);
+    assert_eq!(told(r#"'it\'s \\ ok' '' [] {"urgency": <byte 2>,"#), 1);
     assert_eq!(told("Your parent said no"), 1);
     assert_eq!(told("-u philip"), 0);
     assert_eq!(st.seen_asks.len(), 2);

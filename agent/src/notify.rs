@@ -6,23 +6,37 @@
 //! goes through a shell, and a failure (nobody logged in) is silently fine.
 
 use crate::account::Login;
+use crate::launcher;
 use crate::system::System;
 
 const NOTIFY: &str = "gdbus call --session --dest org.freedesktop.Notifications \
     --object-path /org/freedesktop/Notifications \
-    --method org.freedesktop.Notifications.Notify 'OpenScreenTime' 0 ''";
+    --method org.freedesktop.Notifications.Notify 'OpenScreenTime' 0";
 
-/// `urgent`: shown as critical (the last minute, time's up).
+/// `urgent`: critical, so GNOME keeps it on screen until it is clicked
+/// away (the warnings, time's up); otherwise a toast that goes to the tray.
 pub fn send(sys: &dyn System, to: &Login, title: &str, body: &str, urgent: bool) {
     let bus = format!(
         "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{}/bus",
         to.uid
     );
-    let hints = format!("{{\"urgency\": <byte {}>}}", if urgent { 2 } else { 1 });
+    // desktop-entry: GNOME shows the "Screen Time" name and icon (launcher.rs).
+    let hints = format!(
+        "{{\"urgency\": <byte {}>, \"desktop-entry\": <'openscreentime'>}}",
+        if urgent { 2 } else { 1 }
+    );
     let (title, body) = (literal(title), literal(body));
     let mut args = vec!["-u", &to.name, "--", "env", &bus];
     args.extend(NOTIFY.split_whitespace());
-    args.extend([title.as_str(), body.as_str(), "[]", hints.as_str(), "10000"]);
+    let icon = literal(launcher::ICON);
+    args.extend([
+        icon.as_str(),
+        title.as_str(),
+        body.as_str(),
+        "[]",
+        hints.as_str(),
+        "10000",
+    ]);
     let _ = sys.run("runuser", &args);
 }
 
