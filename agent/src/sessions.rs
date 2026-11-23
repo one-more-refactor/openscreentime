@@ -1,8 +1,11 @@
 //! Who is at the screen right now.
-//! Wraps `loginctl list-sessions` / `show-session` (read) and
-//! `loginctl lock-session` (the GNOME lock screen).
-//! Only graphical user sessions count. It never kills or terminates a
-//! session — locking is the strongest thing it does.
+//! Wraps `loginctl list-sessions` / `show-session` (read),
+//! `loginctl lock-session` (the GNOME lock screen) and
+//! `loginctl terminate-session` (a text login, at a stop).
+//! User sessions count: graphical ones while in front and unlocked, text
+//! ones (a TTY, SSH) while active and not idle. A graphical session is never
+//! ended, only locked, so no work is lost; a text login has no lock screen,
+//! so at a stop it is ended.
 
 use crate::system::System;
 
@@ -14,12 +17,14 @@ pub struct Session {
     pub locked: bool,
     pub idle: bool,
     pub graphical: bool,
+    /// Any other user login: a text console (Ctrl+Alt+F3) or SSH.
+    pub text: bool,
 }
 
 impl Session {
     /// Does this session use screen time right now?
     pub fn counts(&self) -> bool {
-        self.graphical && self.active && !self.locked && !self.idle
+        self.active && !self.idle && (self.text || (self.graphical && !self.locked))
     }
 }
 
@@ -44,14 +49,16 @@ pub fn list(sys: &dyn System) -> Vec<Session> {
                     .unwrap_or("")
                     .to_string()
             };
+            let user = get("Class") == "user";
+            let graphical = user && matches!(get("Type").as_str(), "x11" | "wayland" | "mir");
             Some(Session {
                 id,
                 uid,
                 active: get("Active") == "yes",
                 locked: get("LockedHint") == "yes",
                 idle: get("IdleHint") == "yes",
-                graphical: matches!(get("Type").as_str(), "x11" | "wayland" | "mir")
-                    && get("Class") == "user",
+                graphical,
+                text: user && !graphical,
             })
         })
         .collect()
@@ -62,5 +69,14 @@ pub fn list(sys: &dyn System) -> Vec<Session> {
 pub fn lock(sys: &dyn System, id: &str) {
     if let Err(e) = sys.run("loginctl", &["lock-session", id]) {
         eprintln!("lock-session {id}: {e}");
+    }
+}
+
+/// End a text login (its shell and everything started from it). Only used
+/// at a stop, only on text sessions: the account is locked first, so the
+/// person can't log straight back in.
+pub fn end(sys: &dyn System, id: &str) {
+    if let Err(e) = sys.run("loginctl", &["terminate-session", id]) {
+        eprintln!("terminate-session {id}: {e}");
     }
 }

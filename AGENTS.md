@@ -67,16 +67,16 @@ deploy/test/gnome-vm.sh up                    # a Debian 12 GNOME "kid's laptop"
    `state.json` (a test applies everything, recovers, compares). Never undo
    by guessing: restore what was recorded.
 5. **Never:** edit PAM, sudoers or `resolv.conf`; touch nftables/iptables;
-   run a DNS server; `chattr`; self-update; kill a session; draw a lock
-   screen of our own.
+   run a DNS server; `chattr`; self-update; end a desktop session (only
+   a kid's text logins end at a stop); draw a lock screen of our own.
 6. **Offline changes nothing**: keep the last answer, keep counting.
 
 ## How it works (the parts that bite)
 
 - **The lock is two commands**: `usermod -L` + `chage -E 0`, then
-  `loginctl lock-session`. GNOME ignores either one alone (TOUR.md has the
-  VM table). The unlock restores the recorded state — an admin's own
-  password lock stays.
+  `loginctl lock-session` (text logins: `terminate-session`). GNOME
+  ignores either one alone (TOUR.md has the VM table). The unlock restores
+  the recorded state — an admin's own password lock stays.
 - **More time is an override, never budget.** A parent's "+N", an approved
   ask and an unlock code all move the next stop N minutes later
   (`server/src/day.rs::more_time_until`). Grants are history only;

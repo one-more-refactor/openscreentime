@@ -20,7 +20,8 @@ change back by itself when the rule ends.
 | `/var/lib/openscreentime/token` | This computer's key for talking to your server. Root only. | `sudo ost pair` | (as above) |
 | `/etc/shadow` — the child's account, via `usermod -L USER` and `chage -E 0 USER` | **The lock.** `usermod -L` stops the lock screen accepting the password; `chage -E 0` stops automatic login, `sudo` and SSH. Both are needed (GNOME ignores one or the other). The agent first writes down how the account was, and the unlock puts exactly that back — a password an admin locked stays locked. Admin logins and system accounts are never touched. | While the child is out of time, at bedtime, outside allowed hours, or paused | `sudo usermod -U USER && sudo chage -E -1 USER` (if the account had an expiry date of its own, use `sudo chage -E YYYY-MM-DD USER` instead) |
 | `/etc/group` — the child's membership in `nopasswdlogin`, via `gpasswd -d USER nopasswdlogin` | GNOME lets members of `nopasswdlogin` log in and unlock with no password at all, which would get around the lock. **Only if the child was in that group**: the agent writes that down, takes them out while locked, and puts them back at unlock. Nobody is ever added who wasn't in it before. | Same as the lock | `sudo gpasswd -a USER nopasswdlogin` (only if they were in it before) |
-| The lock screen, via `loginctl lock-session` | Shows GNOME's normal lock screen on the child's session. The session is never closed, so nothing is lost. | Same as the lock | Nothing to undo; the child unlocks with their password once time is allowed again |
+| The lock screen, via `loginctl lock-session` | Shows GNOME's normal lock screen on the child's session. The desktop session is never closed, so nothing is lost. | Same as the lock | Nothing to undo; the child unlocks with their password once time is allowed again |
+| The child's text logins, via `loginctl terminate-session` | A login on a text console (Ctrl+Alt+F3) or over SSH has no lock screen, so at a stop it is ended (whatever runs in it closes). Only the child's own, never a desktop session, never anyone else's. While in use, these logins count as screen time. | Same as the lock | Nothing to undo; the child logs in again once time is allowed |
 | `/etc/dconf/db/local.d/locks/openscreentime` | Stops a child switching the lock screen off (`disable-lock-screen`). Applies to sessions started after it is installed. | Install, and whenever the service starts | `sudo rm /etc/dconf/db/local.d/locks/openscreentime && sudo dconf update` |
 | `/etc/dconf/profile/user` | Tells dconf to read the system settings above. **Only created if you don't have one**; an existing one is never edited. | Same as above, only if missing | `sudo rm /etc/dconf/profile/user` (only if `ost` created it — `ost recover` knows) |
 | `/etc/dconf/db/local` | The compiled settings file `dconf update` makes from the folder above. | Same as above | `sudo dconf update` after removing the lock file; `sudo rm /etc/dconf/db/local` if it wasn't there before |
@@ -41,7 +42,7 @@ and then renamed into place, so nothing is ever half-written.
 
 What it **never** does: edit PAM, sudoers or `/etc/resolv.conf`; touch a
 firewall (nftables/iptables); run its own DNS server; use `chattr`; update
-itself; close a login session; manage root, a system account (uid below
+itself; close a desktop session; manage root, a system account (uid below
 1000), anyone in the `sudo`, `wheel`, `adm` or `admin` group, or anyone with
 sudo rights of their own (a line in `/etc/sudoers` or `/etc/sudoers.d/`,
 checked with `sudo -l -U NAME`; if that check fails or is unclear, the login

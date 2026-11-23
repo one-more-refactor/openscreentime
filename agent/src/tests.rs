@@ -452,7 +452,7 @@ fn totp_codes_grant_once_and_five_wrong_ones_shut_the_door() {
 }
 
 #[test]
-fn only_active_unlocked_busy_graphical_sessions_count_capped_at_a_minute() {
+fn only_sessions_in_use_count_capped_at_a_minute() {
     let f = world();
     let mut st = state(vec![person(1001, Rules::default())]);
     let mut mem = Memory::default();
@@ -467,7 +467,8 @@ fn only_active_unlocked_busy_graphical_sessions_count_capped_at_a_minute() {
         ("no", "no", "no", "wayland"),
         ("yes", "yes", "no", "wayland"),
         ("yes", "no", "yes", "x11"),
-        ("yes", "no", "no", "tty"),
+        ("no", "no", "no", "tty"),
+        ("yes", "no", "yes", "tty"),
     ] {
         session(&f, "2", active, locked, idle, kind);
         tick::tick(&f, &mut st, &mut mem, now(), 10_000);
@@ -480,6 +481,36 @@ fn only_active_unlocked_busy_graphical_sessions_count_capped_at_a_minute() {
     session(&f, "2", "yes", "no", "no", "x11");
     tick::tick(&f, &mut st, &mut mem, now(), 10_000);
     assert_eq!(used(&st), 80_000);
+    // A text console (Ctrl+Alt+F3) or SSH is screen time too, while in use.
+    session(&f, "2", "yes", "no", "no", "tty");
+    tick::tick(&f, &mut st, &mut mem, now(), 10_000);
+    assert_eq!(used(&st), 90_000, "an active tty counts");
+}
+
+#[test]
+fn a_stop_ends_the_kids_text_logins_and_only_locks_the_desktop() {
+    let f = world();
+    // mia: the desktop (2) and a console login on tty3 (6); philip on tty7.
+    let sessions = "     2 1001 mia seat0 tty2\n     6 1001 mia seat0 tty3\n     \
+                    7 1000 philip seat0 tty7\n";
+    f.reply("loginctl list-sessions --no-legend", sessions);
+    session(&f, "2", "no", "no", "no", "wayland");
+    session(&f, "6", "yes", "no", "no", "tty");
+    session(&f, "7", "yes", "no", "no", "tty");
+    let mut st = state(vec![person(1001, strict())]);
+    use_up(&mut st, "2026-11-22", 1001, 61);
+    tick::tick(&f, &mut st, &mut Memory::default(), now(), 10_000);
+    assert!(f.ran("usermod -L mia"), "the account first");
+    assert!(f.ran("loginctl lock-session 2"));
+    assert!(f.ran("loginctl terminate-session 6"));
+    assert!(
+        !f.ran("loginctl terminate-session 2"),
+        "the desktop is never ended"
+    );
+    assert!(
+        !f.ran("loginctl terminate-session 7"),
+        "an admin's login is never touched"
+    );
 }
 
 #[test]

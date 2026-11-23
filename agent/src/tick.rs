@@ -92,7 +92,7 @@ pub fn tick(
         request(sys, st, mem, &logins, &people, inc, &now);
     }
 
-    // 2. Count: only while a graphical session is in front of them, and
+    // 2. Count: only while a session of theirs is in use (sessions.rs), and
     // never more than a minute per tick (a stalled loop isn't screen time).
     let step = elapsed_ms.min(60_000);
     for (login, _) in &people {
@@ -188,14 +188,19 @@ fn evaluate(st: &State, person: &Person, now: &DateTime<FixedOffset>) -> Verdict
     time::evaluate(&person.rules, now, day, until.as_ref(), person.paused)
 }
 
-/// The lock: the account, then every unlocked graphical session (again each
-/// tick, in case one comes back).
+/// The lock: the account, then every unlocked graphical session gets the
+/// lock screen and every text login (TTY, SSH) is ended (again each tick,
+/// in case one comes back).
 fn lock(sys: &dyn System, st: &mut State, login: &Login, sessions: &[&Session]) {
     if !st.locks.contains_key(&login.uid) && !lock_account(sys, st, login) {
         return;
     }
     for s in sessions.iter().filter(|s| s.graphical && !s.locked) {
         sessions::lock(sys, &s.id);
+    }
+    for s in sessions.iter().filter(|s| s.text) {
+        eprintln!("ending {}'s text login {}", login.name, s.id);
+        sessions::end(sys, &s.id);
     }
 }
 

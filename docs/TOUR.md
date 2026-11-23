@@ -33,8 +33,9 @@ whatever the stop is — limit, bedtime or allowed hours. It becomes a local
 override until that time (`until`). It is kept in `state.json` until it
 has passed or the server's own override covers it.
 
-**3. Count** — for each managed person with a session that is graphical,
-Active, not locked and not idle: add the time since the last tick (at most
+**3. Count** — for each managed person with a session in use (a graphical
+one that is Active, not locked and not idle, or a text login — a TTY or SSH
+— that is Active and not idle): add the time since the last tick (at most
 60 s) to today's total, and the same to each catalog app they have running.
 
 **4. Decide** — `rules::time::evaluate` (the shared rules crate) with the
@@ -48,7 +49,9 @@ apps.
 - *Out of time:* if we hold no lock record, read `/etc/shadow`, **save the
   record**, then `usermod -L` + `chage -E 0` (and out of `nopasswdlogin`, if
   they were in it) (`account.rs`), and
-  `loginctl lock-session` on every unlocked graphical session (each tick).
+  `loginctl lock-session` on every unlocked graphical session and
+  `loginctl terminate-session` on every text login (each tick). A text
+  login has no lock screen; the desktop is never ended, only locked.
 - *Allowed again:* restore exactly the recorded state — a password an admin
   had locked stays locked — and drop the record. Anyone we locked who is no
   longer managed gets the same.
@@ -95,6 +98,8 @@ Proven in a VM (Debian 12, GNOME 43, 2026-11-22):
 | `usermod -L` only, then reboot / GDM restart | GDM **auto-login lets the kid back in** — bypass. |
 | `usermod -L` + `chage -E 0`, GDM restart | Auto-login refused: "account has expired". |
 | Expired kid: `sudo`, SSH | Refused (account phase). |
+| Locked kid: new login on a text console (Ctrl+Alt+F4) | "Login incorrect". (2026-11-23) |
+| Kid logged in on a text console *before* the stop | The login survived the lock and its time wasn't counted — **bypass**. Now text logins count as screen time and are ended at the stop. (2026-11-23) |
 
 So the lock is **both** `usermod -L` and `chage -E 0`, then `loginctl
 lock-session`; the unlock reverses both, restoring whatever the account had
