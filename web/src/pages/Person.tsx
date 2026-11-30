@@ -1,5 +1,5 @@
-// A PERSON — one header (face, name, Edit) over two tabs: Today (/child/:key)
-// and Rules (/child/:key/rules). The person comes from the family store.
+// A PERSON — one header (face, name, Edit) over three tabs: Today
+// (/child/:key), Activity (/child/:key/activity) and Rules (/child/:key/rules). The person comes from the family store.
 // Calls: GET /api/family (via lib/family), PATCH /api/members/{id}.
 import { useMemo, useState } from "react";
 import { NavLink, useParams } from "react-router-dom";
@@ -16,6 +16,7 @@ import { PageHead } from "../layout/PageHead";
 import { FacePicker } from "./Family";
 import { PersonToday } from "./PersonToday";
 import { PersonRules } from "./PersonRules";
+import { PersonActivity } from "./PersonActivity";
 
 /** What both tabs need, and the one way to change anything. */
 export interface PersonCtx {
@@ -62,7 +63,7 @@ function IdentitySheet({ child, onClose, change }: { child: FamilyChild; onClose
   );
 }
 
-export function Person({ tab }: { tab: "today" | "rules" }) {
+export function Person({ tab }: { tab: "today" | "activity" | "rules" }) {
   const { key = "" } = useParams();
   const { toast } = useToast();
   const fam = useFamily();
@@ -120,11 +121,14 @@ export function Person({ tab }: { tab: "today" | "rules" }) {
         <NavLink end to={base} className={tabClass}>
           Today
         </NavLink>
+        <NavLink to={`${base}/activity`} className={tabClass}>
+          Activity
+        </NavLink>
         <NavLink to={`${base}/rules`} className={tabClass}>
           Rules
         </NavLink>
       </nav>
-      {tab === "today" ? <PersonToday ctx={ctx} /> : <PersonRules ctx={ctx} />}
+      {tab === "today" ? <PersonToday ctx={ctx} /> : tab === "activity" ? <PersonActivity ctx={ctx} /> : <PersonRules ctx={ctx} />}
       {editing && <IdentitySheet child={child} onClose={() => setEditing(false)} change={change} />}
     </div>
   );

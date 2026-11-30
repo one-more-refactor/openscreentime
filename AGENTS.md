@@ -14,13 +14,14 @@ Allow by default: nothing is blocked until a parent blocks it.
 |---|---|---|
 | `rules/` | The `Rules` document, **the one rules function** (`time::evaluate`), the app catalog (`catalog.json`). Pure: no clock, no I/O. | Rust, serde, chrono |
 | `server/` | One household: passkey sign-in, the console API, the agent protocol, serves the console and the agent binary. ≤ 3,500 lines. | Rust, axum, sqlx + SQLite, webauthn-rs |
-| `agent/` | `ost`, runs as root on a computer: one 10 s loop, no async. ≤ 2,000 lines. | Rust, ureq |
+| `agent/` | `ost`, runs as root on a computer: one 10 s loop, no async. ≤ 2,500 lines. | Rust, ureq |
 | `web/` | The console, the pair / approve pages and the kid's page. | Bun, React, Vite, Tailwind |
 | `brand/` | The brand board, the mark, the icon set (the only icon source). | SVG, Python |
 | `deploy/` | The server appliance (setup, update, backup, restore), `install.sh`, the GNOME test VM. | bash, Podman/Docker, QEMU |
 
-The agent only dials out (`POST /agent/sync` every 15 s); nothing listens on
-a managed computer. The protocol is in [`docs/API.md`](docs/API.md); one tick
+The agent only dials out (`POST /agent/sync` every 15 s); nothing on a
+managed computer listens to the network (the "this site is blocked" page is
+on loopback port 80 only). The protocol is in [`docs/API.md`](docs/API.md); one tick
 of the agent is [`docs/TOUR.md`](docs/TOUR.md).
 
 ## Commands
@@ -54,7 +55,9 @@ deploy/test/gnome-vm.sh up                    # a Debian 12 GNOME "kid's laptop"
 1. **Plain Linux only.** Every effect on a computer is a stock mechanism you
    could type: `usermod`, `chage`, `gpasswd`, `loginctl`, `/etc/hosts`,
    browser policy files, `setfacl`, `dconf`, `notify` over the session bus,
-   `kill` of a blocked catalog app. Nothing else.
+   `kill` of a blocked catalog app. Nothing else. (Reading is plain too:
+   `/proc`, desktop entries, and the kid's browser history — read by
+   `ost history` running **as the kid** via `setpriv`, never as root.)
 2. **Never manage an admin.** uid 0, uid < 1000, and members of
    sudo/wheel/adm/admin are never managed — checked by the agent every tick,
    by the server at pairing, at assignment and on every sync, and by a CHECK
@@ -67,7 +70,9 @@ deploy/test/gnome-vm.sh up                    # a Debian 12 GNOME "kid's laptop"
    `state.json` (a test applies everything, recovers, compares). Never undo
    by guessing: restore what was recorded.
 5. **Never:** edit PAM, sudoers or `resolv.conf`; touch nftables/iptables;
-   run a DNS server; `chattr`; self-update; end a desktop session (only
+   run a DNS server; listen beyond loopback (`blockpage.rs`: 127.0.0.1:80
+   and [::1]:80, one fixed page); open a kid's file as root; `chattr`;
+   self-update; end a desktop session (only
    a kid's text logins end at a stop); draw a lock screen of our own.
 6. **Offline changes nothing**: keep the last answer, keep counting.
 
@@ -85,14 +90,19 @@ deploy/test/gnome-vm.sh up                    # a Debian 12 GNOME "kid's laptop"
   Usage rows are totals for that day: the server replaces, never adds.
 - **Kid tokens belong to one login on one computer** (`logins.kid_token`);
   unassigning the login kills the token.
-- **Site blocks are machine-wide** (`/etc/hosts`, no wildcards: `www.` and
-  `m.` are added). Firefox's DoH policy is only written if the admin has no
+- **Usage is minutes per app, per site and per hour** (`tick.rs` step 2).
+  Apps: a catalog id, else the name of the launcher that starts the program
+  (`apps.rs`). Sites: the newest visit in the browser's history holds the
+  time until the next one, 30 min at most, only while the browser runs
+  (`sites.rs`) — host names only, private windows are invisible.
+- **Site blocks are machine-wide** (`/etc/hosts` → 127.0.0.1, no wildcards:
+  `www.` and `m.` are added). The block page only answers `http://`. Firefox's DoH policy is only written if the admin has no
   `policies.json` of their own.
 
 ## Gotchas
 
-1. One migration (`server/migrations/0001_init.sql`) while 0.7 is unreleased;
-   once it ships, changes go in a new numbered file.
+1. ost.cr3do.net runs 0.7 with real data: schema changes go in a new
+   numbered migration, never into an existing file (sqlx checksums them).
 2. In-memory SQLite in tests has **one** connection: a handler that holds a
    connection or transaction and then uses `app.db` deadlocks the test.
 3. The console routes are paths (`/pair/CODE`, `/approve/ID`, `/kid#t=…`);
@@ -107,8 +117,8 @@ deploy/test/gnome-vm.sh up                    # a Debian 12 GNOME "kid's laptop"
 
 - Don't block by default or ship an allowlist.
 - Don't add passwords, sign-in codes, SSO or a second household.
-- Don't add an inbound listener or a remote shell to the agent.
-- Don't widen what a parent sees (minutes and catalog apps) without saying
+- Don't add a listener a network can reach, or a remote shell, to the agent.
+- Don't widen what a parent sees (minutes, app names, site names) without saying
   so in `docs/README.md` in the same change.
 - Don't trust `X-Forwarded-For` in the rate limiter.
 - Don't silently use mock data in a production build.

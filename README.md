@@ -30,7 +30,11 @@ the kid's time and enforces the rules with tools that come with Linux.
   grid); you answer on your phone.
 - **Unlock codes:** each computer has a six-digit code (an authenticator-app
   entry on your phone) that frees it for a while, even offline.
-- **History:** minutes per day and per computer, and which apps.
+- **Activity:** a bar per day for the last weeks, the hours of the day, and
+  where the time went — which apps, which sites (by name, from the
+  browser's history) and which computer.
+- **A page that says why:** a blocked site shows "this site is blocked"
+  instead of a browser error (plain `http://` only).
 
 Allow by default: nothing is blocked until you block it. Admin logins (anyone
 who can use `sudo`) are never managed.

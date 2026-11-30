@@ -155,10 +155,30 @@ export interface FamilyResponse {
   server_time: string;
 }
 
+export interface UsageEntry {
+  key: string;
+  seconds: number;
+}
+
+/** Where the time went on `day`, or over the days `from`…`day`. */
 export interface WhereData {
   day: string;
-  apps: { key: string; seconds: number }[];
+  from: string;
+  seconds: number;
+  /** key = a catalog app id, or the app's own name */
+  apps: UsageEntry[];
+  /** key = the site's name, e.g. "youtube.com" */
+  sites: UsageEntry[];
+  /** seconds in each hour of the day, 0–23 (all 0 from an old agent) */
+  hours: number[];
   devices: { id: string; name: string; seconds: number }[];
+}
+
+export interface HistoryDay {
+  day: string;
+  used_minutes: number;
+  earned_minutes: number;
+  devices: { id: string; name: string; used_minutes: number }[];
 }
 
 // ---- Computers -------------------------------------------------------------

@@ -5,7 +5,7 @@ use crate::state::{self, State};
 use crate::sync::{Answer, AskStatus, CodeGrant, Person};
 use crate::system::{fake::Fake, System};
 use crate::tick::{self, Memory};
-use crate::{hosts, recover};
+use crate::{apps, blockpage, hosts, recover, sites};
 use chrono::{DateTime, Duration, FixedOffset};
 use ost_rules::Rules;
 use std::collections::{BTreeMap, BTreeSet};
@@ -211,7 +211,7 @@ fn recover_puts_every_file_account_and_acl_back() {
     assert!(f
         .read("/etc/hosts")
         .unwrap()
-        .contains("0.0.0.0 example.com www.example.com m.example.com"));
+        .contains("127.0.0.1 example.com www.example.com m.example.com"));
     assert!(f
         .acls
         .borrow()
@@ -316,7 +316,7 @@ fn hosts_block_is_idempotent_and_leaves_other_lines_alone() {
     );
     assert!(once.starts_with("127.0.0.1 localhost\n# BEGIN openscreentime\n"));
     assert!(once.ends_with("# END openscreentime\n10.0.0.5 nas\n"));
-    assert!(once.contains(":: a.org www.a.org m.a.org\n") && !once.contains("old junk"));
+    assert!(once.contains("::1 a.org www.a.org m.a.org\n") && !once.contains("old junk"));
     // Empty set: block gone, every other byte as before.
     assert_eq!(
         hosts::render(&once, &set(&[])).unwrap(),
@@ -799,4 +799,168 @@ fn more_time_moves_the_next_stop_later() {
     let mut st = state(vec![person(1001, Rules::default())]);
     assert_eq!(grant_with_code(&mut st, &mut Memory::default()), None);
     assert_eq!(st.request(vec![], 60).code_grants.len(), 1);
+}
+
+/// What `ost history` (run as mia) prints for her Firefox profile.
+fn history(f: &Fake, lines: &str, changed: i64) {
+    let file = "/home/mia/.mozilla/firefox/abc.default/places.sqlite";
+    f.file(file, "");
+    f.mtimes.borrow_mut().insert(file.into(), changed);
+    let cmd = format!(
+        "timeout -k 2 10 setpriv --reuid 1001 --regid 1001 --init-groups --reset-env \
+         --no-new-privs {} history firefox {file}",
+        crate::exe()
+    );
+    f.reply(&cmd, lines);
+}
+
+#[test]
+fn time_goes_to_the_hour_the_open_apps_and_the_site_in_the_browser() {
+    let f = world();
+    f.file(
+        "/usr/share/applications/firefox-esr.desktop",
+        "[Desktop Entry]\nType=Application\nName=Firefox ESR\n\
+         Exec=/usr/lib/firefox-esr/firefox-esr %u\n\n[Desktop Action new]\nName=New\nExec=x\n",
+    );
+    f.file(
+        "/usr/share/applications/hidden.desktop",
+        "[Desktop Entry]\nType=Application\nName=Hidden\nExec=hidden\nNoDisplay=true\n",
+    );
+    for (pid, comm) in [
+        (80, "firefox-esr"),
+        (81, "hidden"),
+        (82, "bash"),
+        (83, "steam"),
+    ] {
+        running(&f, pid, 1001, comm);
+    }
+    running(&f, 84, 1000, "firefox-esr"); // the admin's browser is nobody's business
+    let t = now().timestamp();
+    let visits = format!(
+        "{} en.wikipedia.org\n{} www.YouTube.com\njunk\n{} later.example\n",
+        t - 90,
+        t - 20,
+        t + 500
+    );
+    history(&f, &visits, t);
+    let mut st = state(vec![person(1001, Rules::default())]);
+    let mut mem = Memory::default();
+    tick::tick(&f, &mut st, &mut mem, now(), 10_000);
+    let u = st.usage("2026-11-22", 1001);
+    let names: Vec<&str> = u.apps.keys().map(String::as_str).collect();
+    assert_eq!(names, ["Firefox ESR", "steam"]);
+    assert_eq!(
+        u.sites,
+        BTreeMap::from([("youtube.com".to_string(), 10_000)])
+    );
+    assert_eq!(u.hours[15], 10_000);
+    assert_eq!(u.hours.iter().sum::<u64>(), u.ms);
+
+    // No new page for half an hour: the site stops counting; the app doesn't.
+    let later = now() + Duration::seconds(sites::HOLD_SECS + 60);
+    tick::tick(&f, &mut st, &mut mem, later, 10_000);
+    let u = st.usage("2026-11-22", 1001);
+    assert_eq!(u.sites["youtube.com"], 10_000);
+    assert_eq!(u.apps["Firefox ESR"], 20_000);
+    // A new visit is picked up once the file has changed.
+    history(
+        &f,
+        &format!("{} de.wikipedia.org\n", later.timestamp()),
+        later.timestamp(),
+    );
+    tick::tick(&f, &mut st, &mut mem, later + Duration::seconds(40), 10_000);
+    assert_eq!(
+        st.usage("2026-11-22", 1001).sites["de.wikipedia.org"],
+        10_000
+    );
+
+    // The browser closed: nothing more for the site.
+    f.files.borrow_mut().remove("/proc/80/comm");
+    tick::tick(&f, &mut st, &mut mem, later + Duration::seconds(50), 10_000);
+    assert_eq!(
+        st.usage("2026-11-22", 1001).sites["de.wikipedia.org"],
+        10_000
+    );
+
+    // All of it reaches the server, in seconds.
+    let v = serde_json::to_value(st.request(vec![], 60)).unwrap();
+    assert_eq!(v["usage"][0]["sites"]["youtube.com"], 10);
+    assert_eq!(v["usage"][0]["apps"]["Firefox ESR"], 30);
+    assert_eq!(v["usage"][0]["hours"][15], 40);
+}
+
+#[test]
+fn a_site_is_a_plain_host_name_and_nothing_else() {
+    for (url, want) in [
+        ("https://www.youtube.com/watch?v=abc", Some("youtube.com")),
+        (
+            "http://De.Wikipedia.org:8080/wiki/X#y",
+            Some("de.wikipedia.org"),
+        ),
+        ("https://user:pw@example.com/", Some("example.com")),
+        ("https://192.168.1.1/admin", None),
+        ("https://localhost/", None),
+        ("about:preferences", None),
+        ("file:///home/mia/diary.txt", None),
+        ("https://a.com\n9 b.com/", None),
+    ] {
+        assert_eq!(sites::site(url).as_deref(), want, "{url}");
+    }
+    let mut names = apps::Names::default();
+    names.refresh(&world(), 0);
+    assert_eq!(names.get("chrome"), Some("Google Chrome"));
+    assert_eq!(names.get("java"), None);
+}
+
+#[test]
+fn the_block_page_names_the_site_and_echoes_nothing_else() {
+    let req = "GET /x HTTP/1.1\r\nHost: www.TikTok.com:80\r\n\r\n";
+    assert_eq!(blockpage::host(req), "tiktok.com");
+    assert!(blockpage::page("tiktok.com").contains("<h1>tiktok.com is blocked</h1>"));
+    for bad in [
+        "Host: <script>alert(1)</script>.com",
+        "Host: a b.com",
+        "GET /",
+    ] {
+        let page = blockpage::page(&blockpage::host(bad));
+        assert!(page.contains("<h1>This site is blocked</h1>"), "{bad}");
+        assert!(!page.contains("alert"));
+    }
+    // The real thing, on a free port: one request, one small page, closed.
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    std::thread::spawn(move || blockpage::serve(l));
+    let mut conn = std::net::TcpStream::connect(addr).unwrap();
+    std::io::Write::write_all(&mut conn, req.as_bytes()).unwrap();
+    let mut got = String::new();
+    std::io::Read::read_to_string(&mut conn, &mut got).unwrap();
+    assert!(got.starts_with("HTTP/1.1 403 ") && got.contains("Cache-Control: no-store"));
+    assert!(got.ends_with("</html>\n") && got.contains("tiktok.com is blocked"));
+    // Only this computer can reach it.
+    assert!(blockpage::ADDRS
+        .iter()
+        .all(|a| a.starts_with("127.0.0.1:") || a.starts_with("[::1]:")));
+    // …and it only starts once a site is blocked.
+    let f = world();
+    let mut mem = Memory::default();
+    tick::tick(
+        &f,
+        &mut state(vec![person(1001, Rules::default())]),
+        &mut mem,
+        now(),
+        10_000,
+    );
+    assert!(!mem.sites_blocked);
+    tick::tick(
+        &f,
+        &mut state(vec![person(1001, strict())]),
+        &mut mem,
+        now(),
+        10_000,
+    );
+    assert!(mem.sites_blocked);
+    assert!(f
+        .read("/etc/hosts")
+        .unwrap()
+        .contains("127.0.0.1 example.com www.example.com"));
 }

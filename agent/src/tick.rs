@@ -11,8 +11,8 @@ use crate::sessions::{self, Session};
 use crate::state::{self, State};
 use crate::sync::{CodeGrant, Person};
 use crate::system::System;
-use crate::{acl, browsers, dconf, hosts, kid, launcher, notify, procs};
-use chrono::{DateTime, Duration, FixedOffset};
+use crate::{acl, apps, browsers, dconf, hosts, kid, launcher, notify, procs, sites};
+use chrono::{DateTime, Duration, FixedOffset, Timelike};
 use ost_rules::catalog::{self, App};
 use ost_rules::time::{self, Day, StopReason, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +22,8 @@ use std::io::Read;
 const WARN_AT: [u32; 3] = [15, 5, 1];
 /// A blocked app that is already running gets this long to close.
 const CLOSE_AFTER_SECS: i64 = 60;
+/// The most apps or sites kept per person per day.
+const MAX_NAMES: usize = 200;
 
 /// What the loop keeps between ticks but never writes down.
 #[derive(Default)]
@@ -32,6 +34,12 @@ pub struct Memory {
     warned: BTreeMap<u32, u32>,
     /// pid → a blocked app we told to close.
     closing: BTreeMap<u32, Closing>,
+    /// What running programs are called (apps.rs).
+    names: apps::Names,
+    /// The site each kid's browser history says they are on (sites.rs).
+    sites: sites::Tracker,
+    /// Some site is blocked: `ost run` starts the block page (blockpage.rs).
+    pub sites_blocked: bool,
 }
 
 struct Closing {
@@ -94,7 +102,10 @@ pub fn tick(
 
     // 2. Count: only while a session of theirs is in use (sessions.rs), and
     // never more than a minute per tick (a stalled loop isn't screen time).
+    // Where it goes: the hour of the day, every app that is open (a catalog
+    // id, or the name its launcher has), and the site their browser is on.
     let step = elapsed_ms.min(60_000);
+    mem.names.refresh(sys, now.timestamp());
     for (login, _) in &people {
         if !sessions.iter().any(|s| s.uid == login.uid && s.counts()) {
             continue;
@@ -102,14 +113,23 @@ pub fn tick(
         let day = st.usage.entry(today.clone()).or_default();
         let usage = day.entry(login.uid).or_default();
         usage.ms += step;
-        let running: BTreeSet<&str> = procs
-            .iter()
-            .filter(|p| p.uid == login.uid)
-            .filter_map(|p| catalog::app_for_process(&p.comm))
-            .map(|a| a.id.as_str())
-            .collect();
+        usage.hours.resize(24, 0);
+        usage.hours[now.hour() as usize] += step;
+        let mine = || procs.iter().filter(|p| p.uid == login.uid);
+        let app = |p: &procs::Proc| match catalog::app_for_process(&p.comm) {
+            Some(a) => Some(a.id.as_str()),
+            None => mem.names.get(&p.comm),
+        };
+        let running: BTreeSet<&str> = mine().filter_map(app).collect();
         for app in running {
-            *usage.apps.entry(app.to_string()).or_default() += step;
+            add(&mut usage.apps, app, step);
+        }
+        if mine().any(|p| sites::BROWSERS.contains(&p.comm.as_str())) {
+            let exe = crate::exe();
+            let site = sites::current(sys, &mut mem.sites, login.uid, &exe, now.timestamp());
+            if let Some(site) = site {
+                add(&mut usage.sites, &site, step);
+            }
         }
     }
 
@@ -161,12 +181,20 @@ pub fn tick(
     }
 
     hosts::apply(sys, &domains);
+    mem.sites_blocked = !domains.is_empty();
     browsers::apply(sys, !domains.is_empty(), &mut st.created);
     acl::reconcile(sys, st, &acls);
     kid::reconcile(sys, &people);
     answered(sys, st, &people);
     st.prune();
     let _ = st.save(sys);
+}
+
+/// Count `step` for a name; a day's list stops growing at [`MAX_NAMES`].
+fn add(totals: &mut BTreeMap<String, u64>, name: &str, step: u64) {
+    if totals.len() < MAX_NAMES || totals.contains_key(name) {
+        *totals.entry(name.to_string()).or_default() += step;
+    }
 }
 
 /// The rules function for one person right now, on what we know.

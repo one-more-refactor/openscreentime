@@ -30,6 +30,8 @@ pub trait System {
     fn owner(&self, path: &str) -> Option<u32>;
     /// The path with symlinks resolved, or `None` if it doesn't exist.
     fn resolve(&self, path: &str) -> Option<String>;
+    /// When a file last changed (unix seconds), or `None` if it isn't there.
+    fn mtime(&self, path: &str) -> Option<i64>;
 }
 
 /// Create the missing directories above `path` (mode 0755) and note each one
@@ -138,6 +140,9 @@ impl System for Real {
                 .into_owned(),
         )
     }
+    fn mtime(&self, path: &str) -> Option<i64> {
+        Some(std::fs::metadata(path).ok()?.mtime())
+    }
 }
 
 /// `--dry-run`: looks at the real computer, changes nothing, says what it
@@ -179,6 +184,9 @@ impl System for DryRun {
     fn resolve(&self, path: &str) -> Option<String> {
         Real.resolve(path)
     }
+    fn mtime(&self, path: &str) -> Option<i64> {
+        Real.mtime(path)
+    }
 }
 
 #[cfg(test)]
@@ -202,6 +210,8 @@ pub mod fake {
         pub written: RefCell<BTreeSet<String>>,
         /// Full command line → stdout.
         pub replies: RefCell<BTreeMap<String, String>>,
+        /// Path → when it last changed.
+        pub mtimes: RefCell<BTreeMap<String, i64>>,
     }
 
     impl Fake {
@@ -354,6 +364,9 @@ pub mod fake {
                 || self.dirs.borrow().contains(p)
                 || !self.list(p).is_empty();
             exists.then(|| p.to_string())
+        }
+        fn mtime(&self, path: &str) -> Option<i64> {
+            self.mtimes.borrow().get(path).copied()
         }
     }
 }

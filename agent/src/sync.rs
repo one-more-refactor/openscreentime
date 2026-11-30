@@ -29,7 +29,12 @@ pub struct UsageRow {
     pub uid: u32,
     pub day: String,
     pub seconds: u64,
+    /// Catalog id or app name → seconds open.
     pub apps: BTreeMap<String, u64>,
+    /// Site → seconds.
+    pub sites: BTreeMap<String, u64>,
+    /// Seconds in each hour of the day (24 numbers, or none).
+    pub hours: Vec<u64>,
 }
 
 /// More time given on this computer (code or `sudo ost grant`): the next

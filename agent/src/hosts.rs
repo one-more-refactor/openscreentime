@@ -1,7 +1,8 @@
 //! Site blocking, the plain way: a block in `/etc/hosts` between
 //! `# BEGIN openscreentime` and `# END openscreentime` that sends each
-//! blocked domain (plus `www.` and `m.`; hosts has no wildcards) to
-//! `0.0.0.0` and `::`. Machine-wide: it applies to every login.
+//! blocked domain (plus `www.` and `m.`; hosts has no wildcards) to this
+//! computer itself (`127.0.0.1` and `::1`), where blockpage.rs says why.
+//! Machine-wide: it applies to every login.
 //! It never changes a line outside the markers, never writes a name that
 //! isn't a plain domain, and leaves the file alone if the markers are broken.
 
@@ -25,7 +26,7 @@ fn block(domains: &BTreeSet<String>) -> String {
     }
     let mut out = format!("{BEGIN}\n# Added by OpenScreenTime. `sudo ost recover` takes it out.\n");
     for d in names {
-        for ip in ["0.0.0.0", "::"] {
+        for ip in ["127.0.0.1", "::1"] {
             out.push_str(&format!("{ip} {d} www.{d} m.{d}\n"));
         }
     }

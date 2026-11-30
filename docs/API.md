@@ -66,7 +66,12 @@ routes. Console links: `#setup=TOKEN` (first run, as before),
   them in the next 48 h, it is only recorded. It is never budget:
   `earned_minutes`/`granted_minutes` are history only.
 - `GET /api/members/{id}/history?days=14` → `{days: [{day, used_minutes, earned_minutes, devices: [{id, name, used_minutes}]}]}`.
-- `GET /api/usage/where?account_id=ID[&day=YYYY-MM-DD]` → `{day, apps: [{key, seconds}], devices: [{id, name, seconds}]}`.
+- `GET /api/usage/where?account_id=ID[&day=YYYY-MM-DD][&days=N]` → where the
+  time went on `day` (default: today on the person's clock) or over the `N`
+  days ending with it (1–60): `{day, from, seconds, apps: [{key, seconds}],
+  sites: [{key, seconds}], hours: [24 × seconds], devices: [{id, name,
+  seconds}]}`. An app's `key` is a catalog id or the app's own name; a
+  site's is its host name. The 50 biggest of each.
 
 ## Computers
 
@@ -123,8 +128,12 @@ Exactly as in `docs/REWRITE.md`, plus:
   more time as above. The answer to that same request already carries it.
   Response `asks` = asks of the people managed here from the last 48 h (kid
   page or agent): `[{id, uid, status, minutes}]`, `minutes` = granted if
-  approved. Usage rows older than 60 days, non-catalog app keys and ids that
-  aren't `[A-Za-z0-9_-]{1,64}` are dropped. A removed computer gets 401.
+  approved. A usage row is `{uid, day, seconds, apps: {name: seconds},
+  sites: {host: seconds}, hours: [24 × seconds]}` (`sites` and `hours` are
+  optional: an older agent sends neither). Usage rows older than 60 days,
+  app names that are empty, longer than 48 characters or hold control
+  characters, sites that aren't plain host names, and ids that aren't
+  `[A-Za-z0-9_-]{1,64}` are dropped. A removed computer gets 401.
 
 ## Installing the agent
 
@@ -163,8 +172,7 @@ Changed shapes:
   manageable, locked`. `PATCH` takes `{name}` only.
 - `assign-account` accepts `null` (unmanage) and returns `{device_user}`.
 - `unlock-code` adds `secret`, `otpauth_url`; rotate drops `recovery_codes_cleared`.
-- `/api/usage/where`: `{day, apps, devices}` — no `sites`, `hours`,
-  `sites_hidden_*`.
+- `/api/usage/where`: no `sites_hidden_*`.
 - `/api/catalog` is `rules/catalog.json` as is: apps carry `domains,
   processes, flatpaks` (no `has_native_client`); categories carry `domains`
   (no `app_ids` — derive from `app.category`).

@@ -24,7 +24,12 @@ const KEEP_DAYS: usize = 31;
 #[serde(default)]
 pub struct Usage {
     pub ms: u64,
+    /// Catalog id, or the app's name from its launcher → ms it was open.
     pub apps: BTreeMap<String, u64>,
+    /// Site → ms (from the browser's history, see sites.rs).
+    pub sites: BTreeMap<String, u64>,
+    /// ms in each hour of the day, 0–23 (empty until something counted).
+    pub hours: Vec<u64>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -92,12 +97,16 @@ impl State {
         let mut usage = vec![];
         for (day, rows) in &self.usage {
             for (uid, u) in rows {
-                let apps = u.apps.iter().map(|(a, ms)| (a.clone(), ms / 1000));
+                let secs = |m: &BTreeMap<String, u64>| {
+                    m.iter().map(|(k, ms)| (k.clone(), ms / 1000)).collect()
+                };
                 usage.push(UsageRow {
                     uid: *uid,
                     day: day.clone(),
                     seconds: u.ms / 1000,
-                    apps: apps.collect(),
+                    apps: secs(&u.apps),
+                    sites: secs(&u.sites),
+                    hours: u.hours.iter().map(|ms| ms / 1000).collect(),
                 });
             }
         }

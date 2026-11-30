@@ -255,6 +255,7 @@ export function Kid() {
           )}
 
           <AskForMore token={token} day={day} onAsked={() => void load()} />
+          <p className="kid-seen">Your parents can see how long you're on, which apps were open and the names of the sites you visit — not the pages, your searches or your messages.</p>
 
           {(blocked.length > 0 || day.app_limits.length > 0) && (
             <section className="kid-card">

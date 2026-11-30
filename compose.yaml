@@ -26,7 +26,9 @@ services:
       - "${OST_BIND_ADDR:-127.0.0.1}:${OST_PORT:-8080}:8080"
     # The image has no curl; bash's /dev/tcp asks /health.
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\"' <&3"]
+      # One string for /bin/sh: podman-compose joins a list form into one and
+      # loses the quoting around bash's script.
+      test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3\""]
       interval: 30s
       timeout: 5s
       retries: 3

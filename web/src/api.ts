@@ -17,6 +17,7 @@ import type {
   Device,
   DeviceUser,
   FamilyResponse,
+  HistoryDay,
   KidDay,
   Member,
   Pairing,
@@ -138,7 +139,13 @@ export const pause = (id: string, paused: boolean) => post(`/api/members/${id}/p
 /** "Unlocked until …": beats the limit, bedtime and hours. null ends it. */
 export const setOverride = (id: string, until: string | null) => post(`/api/members/${id}/override`, { until });
 export const grant = (id: string, minutes: number) => post(`/api/members/${id}/grant`, { minutes });
-export const getWhere = (id: string) => request<WhereData>(`/api/usage/where?account_id=${encodeURIComponent(id)}`);
+/** Where the time went: today, one `day`, or the `days` days ending with it. */
+export const getWhere = (id: string, day?: string, days?: number) =>
+  request<WhereData>(`/api/usage/where?account_id=${encodeURIComponent(id)}${day ? `&day=${day}` : ""}${days ? `&days=${days}` : ""}`);
+/** One entry per day, oldest first, ending today on the person's clock. */
+export async function getHistory(id: string, days: number): Promise<HistoryDay[]> {
+  return (await request<{ days: HistoryDay[] }>(`/api/members/${id}/history?days=${days}`)).days;
+}
 
 // ---- Asks ----------------------------------------------------------------------
 

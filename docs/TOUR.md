@@ -36,7 +36,14 @@ has passed or the server's own override covers it.
 **3. Count** — for each managed person with a session in use (a graphical
 one that is Active, not locked and not idle, or a text login — a TTY or SSH
 — that is Active and not idle): add the time since the last tick (at most
-60 s) to today's total, and the same to each catalog app they have running.
+60 s) to today's total, to the current hour of the day, to each app they
+have running (a catalog app, or anything a launcher in the app grid starts,
+by that launcher's name — `apps.rs`), and — while a browser of theirs runs —
+to the site they are on. That comes from the browser's own history
+(`sites.rs`): every 30 s the agent runs `ost history` *as the kid*
+(`setpriv`, under `timeout`), which copies the history file, reads the last
+half hour of visits and prints site names. The newest visit holds the time
+until the next one, for 30 minutes at most.
 
 **4. Decide** — `rules::time::evaluate` (the shared rules crate) with the
 person's rules, `used = here + elsewhere`, the server's `granted`, the
@@ -46,6 +53,9 @@ still beats an override). If the cached answer is from an earlier day, its
 apps.
 
 **5. Enforce** — each step only acts when something differs:
+- *A blocked site* points at 127.0.0.1 in `/etc/hosts`; from the first one
+  on, `ost run` answers plain HTTP on loopback port 80 with one page: "this
+  site is blocked" (`blockpage.rs`). HTTPS gets the browser's own error.
 - *Out of time:* if we hold no lock record, read `/etc/shadow`, **save the
   record**, then `usermod -L` + `chage -E 0` (and out of `nopasswdlogin`, if
   they were in it) (`account.rs`), and

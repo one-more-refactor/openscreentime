@@ -18,6 +18,25 @@ there is no stable version. See the notice at the top of `README.md`.
 
 ## [Unreleased]
 
+**Activity, sites and a page that says why (2026-11-30)**
+- **An Activity tab per person:** a bar per day for the last 7, 14 or 30
+  days with the daily limit drawn in, the total, the average and the longest
+  day; pick a day to see its hours, apps, sites and computers.
+- **Where the time went now fills up.** It used to list catalog apps only,
+  so a kid who lived in the browser showed nothing. The agent now counts
+  every app from the app grid by name, the hour of the day, and the **site**
+  the browser is on — read from the browser's own history by a helper that
+  runs as the kid, never as root. Site names only; an estimate (the newest
+  visit holds the time, 30 minutes at most); private windows aren't seen.
+  The kid's page says what a parent can see.
+- **"This site is blocked".** Blocked sites now point at the computer itself
+  and the agent answers plain HTTP on loopback with a small page in the
+  house's colours. HTTPS sites still show the browser's own error.
+- Computers need the new agent for hours, sites and the page: run the
+  install line on each again. An old agent keeps working as before.
+- Fixed: the server container's health check never passed under
+  podman-compose.
+
 **Headline: the house clock. Set it once. It keeps time.** OpenScreenTime is
 now the clock on the kitchen wall, not a cop at the door — one look, one ring
 and one set of words from the console to the lock. A stop is a real lock on

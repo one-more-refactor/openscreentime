@@ -2,11 +2,15 @@
 //! run, install, pair, status, grant, code, app, recover, uninstall.
 //! Wraps `systemctl` for the service and nothing else; every other effect
 //! lives in the module named after its mechanism, and docs/TOUR.md walks
-//! through one tick. It never edits PAM, sudoers, resolv.conf or a firewall,
+//! through one tick. (`ost history` is the loop's own helper: it runs as a
+//! kid to read that kid's browser history, see sites.rs.)
+//! It never edits PAM, sudoers, resolv.conf or a firewall,
 //! never self-updates, and never does anything root-only for a non-root user.
 
 mod account;
 mod acl;
+mod apps;
+mod blockpage;
 mod browsers;
 mod codes;
 mod dconf;
@@ -17,6 +21,7 @@ mod notify;
 mod procs;
 mod recover;
 mod sessions;
+mod sites;
 mod state;
 mod sync;
 mod system;
@@ -62,7 +67,11 @@ fn main() {
         Err(format!("`ost {cmd}` changes the system: run it with sudo"))
     } else {
         match cmd.as_str() {
-            "run" => run(sys),
+            "run" => run(sys, dry),
+            "history" => match &args[..] {
+                [kind, file] => sites::print(kind, file, my_uid()),
+                _ => Err("usage: ost history firefox|chromium FILE".into()),
+            },
             "install" => install(sys),
             "pair" => match take_opt(&mut args, "--server") {
                 Some(server) => pair(sys, &server),
@@ -104,7 +113,7 @@ fn my_uid() -> u32 {
 }
 
 /// The service: tick every 10 s, sync every `poll_secs` when paired.
-fn run(sys: &dyn System) -> Result<(), String> {
+fn run(sys: &dyn System, dry: bool) -> Result<(), String> {
     let mut st = State::load(sys)?;
     tick::prepare(sys, &mut st)?;
     let (cfg, token) = (state::config(sys), state::token(sys));
@@ -113,11 +122,16 @@ fn run(sys: &dyn System) -> Result<(), String> {
     }
     let (mut mem, mut sudo) = (tick::Memory::default(), account::SudoCache::default());
     let (mut last, mut next_sync) = (Instant::now(), Instant::now());
+    let mut block_page = dry; // a dry run opens no socket
     loop {
         let elapsed = last.elapsed().as_millis() as u64;
         last = Instant::now();
         let now = chrono::Local::now().fixed_offset();
         tick::tick(sys, &mut st, &mut mem, now, elapsed);
+        if mem.sites_blocked && !block_page {
+            blockpage::start();
+            block_page = true;
+        }
         if let (Some(cfg), Some(token), true) = (&cfg, &token, Instant::now() >= next_sync) {
             let wait = match sync_once(sys, &mut st, cfg, token, now, &mut sudo) {
                 Ok(poll) => poll.clamp(5, 3600),

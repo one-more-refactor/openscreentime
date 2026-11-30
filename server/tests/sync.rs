@@ -7,7 +7,11 @@ use axum::http::StatusCode;
 use serde_json::{json, Value};
 
 fn usage(uid: u32, seconds: i64) -> Value {
-    json!({ "uid": uid, "day": common::today(), "seconds": seconds, "apps": { "steam": seconds / 2, "not-an-app": 5 } })
+    let mut hours = vec![0; 24];
+    hours[15] = seconds;
+    json!({ "uid": uid, "day": common::today(), "seconds": seconds, "hours": hours,
+            "apps": { "steam": seconds / 2, "Firefox ESR": 60, "bad\u{7}name": 5, "": 5 },
+            "sites": { "youtube.com": seconds / 3, "not a site": 5, "<b>.com": 5 } })
 }
 
 #[tokio::test]
@@ -85,7 +89,8 @@ async fn sync_replaces_usage_and_returns_people_rules_and_kid_token() {
     let l = t.sync(&laptop, json!({})).await;
     assert_eq!(l["people"][0]["used_secs_elsewhere_today"], json!(600));
 
-    // Where the time went: catalog apps only.
+    // Where the time went: apps by catalog id or launcher name, sites by
+    // host name, and the hours of the day — summed over both computers.
     let w = t
         .call(
             "GET",
@@ -94,8 +99,26 @@ async fn sync_replaces_usage_and_returns_people_rules_and_kid_token() {
             None,
         )
         .await;
-    assert_eq!(w.body["apps"], json!([{ "key": "steam", "seconds": 1200 }]));
+    assert_eq!(
+        w.body["apps"],
+        json!([{ "key": "steam", "seconds": 1200 }, { "key": "Firefox ESR", "seconds": 120 }])
+    );
+    assert_eq!(
+        w.body["sites"],
+        json!([{ "key": "youtube.com", "seconds": 800 }])
+    );
+    assert_eq!(w.body["hours"][15], json!(2400));
+    assert_eq!(w.body["hours"].as_array().unwrap().len(), 24);
+    assert_eq!(w.body["seconds"], json!(2400));
     assert_eq!(w.body["devices"].as_array().unwrap().len(), 2);
+    // A run of days ends with `day`; an agent without hours or sites is fine.
+    let week = format!("/api/usage/where?account_id={mia}&days=7");
+    let w = t.call("GET", &week, Some(&cookie), None).await;
+    assert_eq!(w.body["seconds"], json!(2400));
+    assert_ne!(w.body["from"], w.body["day"]);
+    let bad = format!("/api/usage/where?account_id={mia}&day=yesterday");
+    let w = t.call("GET", &bad, Some(&cookie), None).await;
+    assert_eq!(w.status, StatusCode::BAD_REQUEST);
     let h = t
         .call(
             "GET",

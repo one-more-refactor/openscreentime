@@ -44,6 +44,7 @@ export function App() {
           <Route element={<RequireAuth><Shell /></RequireAuth>}>
             <Route index element={<Family />} />
             <Route path="/child/:key" element={<Person tab="today" />} />
+            <Route path="/child/:key/activity" element={<Person tab="activity" />} />
             <Route path="/child/:key/rules" element={<Person tab="rules" />} />
             <Route path="/computers" element={<Computers />} />
             <Route path="/settings" element={<Settings />} />

@@ -80,3 +80,4 @@
   .kid .ring-arc, .kid-dots i, .kid-burst i::after, .kid[data-cheer="true"] .time-ring { animation: none; }
   .kid-burst { display: none; }
 }
+.kid-seen { margin: 4px 4px 0; font-size: 0.8125rem; line-height: 1.45; color: var(--ink-3); text-align: center; }

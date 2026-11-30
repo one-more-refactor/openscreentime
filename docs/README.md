@@ -39,8 +39,8 @@ and changes how it runs:
 
 **Kept:** daily limit, allowed hours, bedtime, warnings (15/5/1 min), pause,
 ask for more time, site blocking, unlock codes, app blocking and per-app
-time, usage history (apps only — site history needs a DNS log plain Debian
-doesn't have).
+time, usage history (per day, hour, app and site — sites from the
+browser's own history, see below), and a "this site is blocked" page.
 
 **Sign-in:** passkeys only, plus one-time recovery codes. A phone works as
 the passkey (QR) in Chrome or Brave on Linux.
@@ -53,7 +53,15 @@ the agent leaves there).
 
 ## What a parent sees
 
-Per kid: minutes used per day and per computer, and which catalog apps were
-open for how long. Not sites visited, window titles, messages, screenshots
-or keystrokes — the agent doesn't collect them. Admin logins (anyone who can
+Per kid: minutes used per day, per hour of the day and per computer; which
+apps were open for how long (any app from the computer's app grid, by its
+name there); and which **sites** the time went to, by name only
+(`youtube.com`) — widened on 2026-11-30, at the family's wish. Sites come
+from the browser's own history (Firefox, Chromium, Chrome, Brave): the
+newest visit holds the time until the next one, for half an hour at most.
+So it is an estimate, and private windows don't show up at all.
+
+Not full addresses, page titles, searches, window titles, messages,
+screenshots or keystrokes — the agent doesn't collect them. The kid's own
+page says what a parent can see. Admin logins (anyone who can
 use `sudo`) are never managed or counted.

@@ -1,10 +1,11 @@
 //! Screen time per computer, per login, per day — and the two ways the
-//! console reads it: "where the time went" (one day, by app and computer)
-//! and the history (a few weeks, by day).
+//! console reads it: "where the time went" (a day or a run of days: by app,
+//! site, hour and computer) and the history (a few weeks, by day).
 //!
 //! The agent sends **totals so far** for each day; storing one replaces the
-//! row, so a re-sent sync changes nothing. Only catalog apps are kept (no
-//! window titles, no sites: plain Debian has no DNS log to read them from).
+//! row, so a re-sent sync changes nothing. Kept per day: seconds per app (a
+//! catalog id, or the name the app's launcher has), per site (a host name
+//! from the browser's history — never an address or a title) and per hour.
 
 use std::collections::BTreeMap;
 
@@ -25,6 +26,9 @@ const DAY_SECS: i64 = 86_400;
 const MAX_AGE_DAYS: i64 = 60;
 /// The most rows one sync may carry.
 pub const MAX_ROWS: usize = 500;
+/// The most apps or sites kept per row, and listed in an answer.
+const MAX_NAMES: usize = 200;
+const TOP: usize = 50;
 
 #[derive(Debug, Deserialize)]
 pub struct UsageRow {
@@ -33,6 +37,26 @@ pub struct UsageRow {
     pub seconds: i64,
     #[serde(default)]
     pub apps: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub sites: BTreeMap<String, i64>,
+    #[serde(default)]
+    pub hours: Vec<i64>,
+}
+
+/// An app outside the catalog goes by its launcher's name: short, printable.
+fn app_name(s: &str) -> bool {
+    !s.trim().is_empty() && s.chars().count() <= 48 && !s.chars().any(char::is_control)
+}
+
+/// The entries of a `{name: seconds}` map worth keeping, as JSON.
+fn kept(map: &BTreeMap<String, i64>, ok: impl Fn(&str) -> bool) -> ApiResult<String> {
+    let kept: BTreeMap<&str, i64> = map
+        .iter()
+        .filter(|(name, _)| ok(name))
+        .take(MAX_NAMES)
+        .map(|(name, s)| (name.as_str(), (*s).clamp(0, DAY_SECS)))
+        .collect();
+    serde_json::to_string(&kept).map_err(ApiError::internal)
 }
 
 /// Store a computer's daily totals (replace, never add).
@@ -50,37 +74,46 @@ pub async fn store(
         if day > today + Duration::days(1) || day < today - Duration::days(MAX_AGE_DAYS) {
             continue;
         }
-        let apps: BTreeMap<&str, i64> = r
-            .apps
-            .iter()
-            .filter(|(id, _)| rules::catalog::app(id).is_some())
-            .map(|(id, s)| (id.as_str(), (*s).clamp(0, DAY_SECS)))
-            .collect();
+        let hours: Vec<i64> = match r.hours.len() {
+            24 => r.hours.iter().map(|s| (*s).clamp(0, 3600)).collect(),
+            _ => vec![],
+        };
         sqlx::query(
-            "INSERT INTO usage (device_id, uid, day, seconds, apps) VALUES (?, ?, ?, ?, ?)
+            "INSERT INTO usage (device_id, uid, day, seconds, apps, sites, hours)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (device_id, uid, day) DO UPDATE SET
-                 seconds = excluded.seconds, apps = excluded.apps",
+                 seconds = excluded.seconds, apps = excluded.apps,
+                 sites = excluded.sites, hours = excluded.hours",
         )
         .bind(device_id)
         .bind(r.uid)
         .bind(day.format("%Y-%m-%d").to_string())
         .bind(r.seconds.clamp(0, DAY_SECS))
-        .bind(serde_json::to_string(&apps).map_err(ApiError::internal)?)
+        .bind(kept(&r.apps, app_name)?)
+        .bind(kept(&r.sites, rules::is_domain)?)
+        .bind(serde_json::to_string(&hours).map_err(ApiError::internal)?)
         .execute(&mut *conn)
         .await?;
     }
     Ok(())
 }
 
-/// One person's usage rows in a day range, with the computer's name.
-async fn rows_for(
-    app: &AppState,
-    person_id: &str,
-    from: &str,
-    to: &str,
-) -> ApiResult<Vec<(String, String, String, i64, String)>> {
+/// One usage row, with the computer's name.
+#[derive(sqlx::FromRow)]
+struct Row {
+    day: String,
+    device_id: String,
+    name: String,
+    seconds: i64,
+    apps: String,
+    sites: String,
+    hours: String,
+}
+
+/// One person's usage rows in a day range.
+async fn rows_for(app: &AppState, person_id: &str, from: &str, to: &str) -> ApiResult<Vec<Row>> {
     Ok(sqlx::query_as(
-        "SELECT u.day, u.device_id, d.name, u.seconds, u.apps FROM usage u
+        "SELECT u.day, u.device_id, d.name, u.seconds, u.apps, u.sites, u.hours FROM usage u
            JOIN logins l ON l.device_id = u.device_id AND l.uid = u.uid
            JOIN devices d ON d.id = u.device_id
           WHERE l.person_id = ? AND u.day >= ? AND u.day <= ?
@@ -98,10 +131,31 @@ pub struct WhereQuery {
     account_id: String,
     #[serde(default)]
     day: Option<String>,
+    #[serde(default)]
+    days: Option<i64>,
 }
 
-/// `GET /api/usage/where?account_id=…[&day=YYYY-MM-DD]` — one day (today on
-/// the person's clock by default): seconds per app and per computer.
+/// Add a row's `{name: seconds}` JSON into the totals.
+fn add(totals: &mut BTreeMap<String, i64>, json: &str) {
+    let map: BTreeMap<String, i64> = serde_json::from_str(json).unwrap_or_default();
+    for (name, secs) in map {
+        *totals.entry(name).or_default() += secs;
+    }
+}
+
+/// The biggest [`TOP`] of the totals, as `[{key, seconds}]`.
+fn top(totals: BTreeMap<String, i64>) -> Vec<Value> {
+    let mut all: Vec<(String, i64)> = totals.into_iter().filter(|t| t.1 > 0).collect();
+    all.sort_by_key(|t| std::cmp::Reverse(t.1));
+    all.truncate(TOP);
+    let entry = |(key, seconds)| json!({ "key": key, "seconds": seconds });
+    all.into_iter().map(entry).collect()
+}
+
+/// `GET /api/usage/where?account_id=…[&day=YYYY-MM-DD][&days=N]` — where the
+/// time went on one day (today on the person's clock by default), or over
+/// the `days` days that end with it: seconds per app, site, hour of the day
+/// and computer.
 pub async fn where_time_went(
     State(app): State<AppState>,
     _p: Parent,
@@ -112,24 +166,34 @@ pub async fn where_time_went(
         Some(d) => d,
         None => crate::day::today(&app.db, &person.id).await?.day,
     };
-    let mut apps: BTreeMap<String, i64> = BTreeMap::new();
-    let mut devices: Vec<Value> = Vec::new();
-    for (_, device_id, name, seconds, apps_json) in rows_for(&app, &person.id, &day, &day).await? {
-        let per_app: BTreeMap<String, i64> = serde_json::from_str(&apps_json).unwrap_or_default();
-        for (k, s) in per_app {
-            *apps.entry(k).or_default() += s;
+    let last = NaiveDate::parse_from_str(&day, "%Y-%m-%d")
+        .map_err(|_| ApiError::bad("day is YYYY-MM-DD"))?;
+    let n = q.days.unwrap_or(1).clamp(1, MAX_AGE_DAYS);
+    let from = (last - Duration::days(n - 1))
+        .format("%Y-%m-%d")
+        .to_string();
+
+    let (mut apps, mut sites) = (BTreeMap::new(), BTreeMap::new());
+    let mut devices: BTreeMap<String, (String, i64)> = BTreeMap::new();
+    let (mut hours, mut total) = ([0i64; 24], 0);
+    for r in rows_for(&app, &person.id, &from, &day).await? {
+        add(&mut apps, &r.apps);
+        add(&mut sites, &r.sites);
+        let by_hour: Vec<i64> = serde_json::from_str(&r.hours).unwrap_or_default();
+        for (sum, secs) in hours.iter_mut().zip(by_hour) {
+            *sum += secs;
         }
-        devices.push(json!({ "id": device_id, "name": name, "seconds": seconds }));
+        total += r.seconds;
+        devices.entry(r.device_id).or_insert((r.name, 0)).1 += r.seconds;
     }
-    let mut apps: Vec<(String, i64)> = apps.into_iter().collect();
-    apps.sort_by_key(|a| std::cmp::Reverse(a.1));
-    let apps: Vec<Value> = apps
+    let devices: Vec<Value> = devices
         .into_iter()
-        .map(|(key, seconds)| json!({ "key": key, "seconds": seconds }))
+        .map(|(id, (name, seconds))| json!({ "id": id, "name": name, "seconds": seconds }))
         .collect();
-    Ok(Json(
-        json!({ "day": day, "apps": apps, "devices": devices }),
-    ))
+    Ok(Json(json!({
+        "day": day, "from": from, "seconds": total,
+        "apps": top(apps), "sites": top(sites), "hours": hours, "devices": devices,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -168,12 +232,12 @@ pub async fn history(
     let out: Vec<Value> = days
         .iter()
         .map(|d| {
-            let mine: Vec<_> = rows.iter().filter(|r| &r.0 == d).collect();
-            let used: i64 = mine.iter().map(|r| r.3).sum();
+            let mine: Vec<_> = rows.iter().filter(|r| &r.day == d).collect();
+            let used: i64 = mine.iter().map(|r| r.seconds).sum();
             let earned = grants.iter().find(|g| &g.0 == d).map_or(0, |g| g.1);
             let devices: Vec<Value> = mine
                 .iter()
-                .map(|r| json!({ "id": r.1, "name": r.2, "used_minutes": r.3 / 60 }))
+                .map(|r| json!({ "id": r.device_id, "name": r.name, "used_minutes": r.seconds / 60 }))
                 .collect();
             json!({ "day": d, "used_minutes": used / 60, "earned_minutes": earned,
                     "devices": devices })
