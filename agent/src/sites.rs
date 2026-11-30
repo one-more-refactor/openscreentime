@@ -156,7 +156,7 @@ pub fn current(sys: &dyn System, t: &mut Tracker, uid: u32, exe: &str, now: i64)
             let args = [
                 "-k",
                 "2",
-                "10",
+                "5",
                 "setpriv",
                 "--reuid",
                 &uid,
@@ -200,6 +200,10 @@ pub fn print(kind: &str, path: &str, uid: u32) -> Result<(), String> {
     };
     if uid == 0 {
         return Err("`ost history` reads your own browser history; root has no use for it".into());
+    }
+    // Before anything is created or opened: a pipe here would wait forever.
+    if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
+        return Err(format!("{path}: not a history file"));
     }
     let run = format!("/run/user/{uid}");
     let base = if std::fs::metadata(&run).is_ok() {

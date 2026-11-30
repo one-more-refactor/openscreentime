@@ -807,7 +807,7 @@ fn history(f: &Fake, lines: &str, changed: i64) {
     f.file(file, "");
     f.mtimes.borrow_mut().insert(file.into(), changed);
     let cmd = format!(
-        "timeout -k 2 10 setpriv --reuid 1001 --regid 1001 --init-groups --reset-env \
+        "timeout -k 2 5 setpriv --reuid 1001 --regid 1001 --init-groups --reset-env \
          --no-new-privs {} history firefox {file}",
         crate::exe()
     );
